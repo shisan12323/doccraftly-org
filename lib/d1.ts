@@ -25,6 +25,9 @@ export interface CloudflareAppEnv {
   ANYWAY_PRODUCT_MAP?: string;
   ANYWAY_SITE_KEY?: string;
   SITE_URL?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  SUPABASE_SCHEMA?: string;
 }
 
 export interface R2ObjectBodyLike {
@@ -68,12 +71,80 @@ export async function getCfEnv(): Promise<CloudflareAppEnv> {
     ANYWAY_PRODUCT_MAP: process.env.ANYWAY_PRODUCT_MAP,
     ANYWAY_SITE_KEY: process.env.ANYWAY_SITE_KEY || "doccraftly-org",
     SITE_URL: process.env.SITE_URL || process.env.NEXT_PUBLIC_BASE_URL || "https://doccraftly.org",
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    SUPABASE_SCHEMA: process.env.SUPABASE_SCHEMA,
+  };
+}
+
+function createSupabaseD1Adapter(url: string, serviceRoleKey: string, schema: string): D1DatabaseLike {
+  const endpoint = `${url.replace(/\/+$/, "")}/rest/v1/rpc/d1_exec`;
+  const exec = async (sql: string, params: unknown[]) => {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        "Content-Type": "application/json",
+        "Content-Profile": schema,
+        "Accept-Profile": schema,
+      },
+      body: JSON.stringify({
+        p_sql: sql,
+        p_params: params.map((v) => (v === undefined ? null : v)),
+      }),
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(`Supabase SQL error (${res.status}): ${txt.slice(0, 220)}`);
+    }
+    return (await res.json()) as { rows?: Record<string, unknown>[]; changes?: number };
+  };
+
+  const makeStmt = (query: string, params: unknown[] = []): D1PreparedStatementLike => ({
+    bind(...values: unknown[]) {
+      return makeStmt(query, values);
+    },
+    async first<T = Record<string, unknown>>(columnName?: string): Promise<T | null> {
+      const data = await exec(query, params);
+      const row = data.rows?.[0];
+      if (!row) return null;
+      if (columnName) return (row[columnName] as T) ?? null;
+      return row as T;
+    },
+    async all<T = Record<string, unknown>>(): Promise<{ results: T[]; success: boolean }> {
+      const data = await exec(query, params);
+      return { results: (data.rows ?? []) as T[], success: true };
+    },
+    async run(): Promise<{ success: boolean; meta?: Record<string, unknown> }> {
+      const data = await exec(query, params);
+      return { success: true, meta: { changes: Number(data.changes ?? 0) } };
+    },
+  });
+
+  return {
+    prepare(query: string) {
+      return makeStmt(query);
+    },
+    async batch<T = unknown>(statements: D1PreparedStatementLike[]): Promise<T[]> {
+      const out: T[] = [];
+      for (const s of statements) {
+        out.push((await s.run()) as T);
+      }
+      return out;
+    },
   };
 }
 
 export async function getD1(): Promise<D1DatabaseLike | null> {
   const env = await getCfEnv();
-  return env.DB ?? null;
+  if (env.DB) return env.DB;
+  const supaUrl = env.SUPABASE_URL || process.env.SUPABASE_URL;
+  const supaKey = env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (supaUrl && supaKey) {
+    return createSupabaseD1Adapter(supaUrl, supaKey, env.SUPABASE_SCHEMA || process.env.SUPABASE_SCHEMA || "doccraftly");
+  }
+  return null;
 }
 
 // Graceful in-memory fallback store for local execution when D1 is not bound

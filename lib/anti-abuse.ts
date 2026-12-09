@@ -196,7 +196,7 @@ export async function checkApiRateLimit(
       const nowIso = new Date().toISOString();
       await db
         .prepare(
-          "INSERT INTO api_rate_limits (bucket_key, window_start, count, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(bucket_key) DO UPDATE SET count = count + 1, updated_at = excluded.updated_at"
+          "INSERT INTO api_rate_limits (bucket_key, window_start, count, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(bucket_key) DO UPDATE SET count = api_rate_limits.count + 1, updated_at = excluded.updated_at"
         )
         .bind(bucketKey, windowStart, nowIso)
         .run();
