@@ -80,28 +80,11 @@ export default function HomePage() {
 
       <div className="dc-hero-band">
         <div className="dc-container">
-          <section className="dc-hero">
-            <div className="dc-hero-badge">{t.heroBadge}</div>
-            <h1 className="dc-hero-title">{t.heroTitle}</h1>
-            <p className="dc-hero-lead">{t.heroSubtitle}</p>
-            <div className="dc-proof-bar" aria-label="Compliance Architecture">
-              <div className="dc-proof-item">
-                <span className="dc-proof-k">EU Standard</span>
-                <span className="dc-proof-v">EN 16931 · ZUGFeRD 2.3 · Factur-X</span>
-              </div>
-              <div className="dc-proof-item">
-                <span className="dc-proof-k">SEPA Instant QR</span>
-                <span className="dc-proof-v">EPC069-12 GiroCode Embedded</span>
-              </div>
-              <div className="dc-proof-item">
-                <span className="dc-proof-k">Verification</span>
-                <span className="dc-proof-v">Local Browser XML / PDF Validator</span>
-              </div>
-              <div className="dc-proof-item">
-                <span className="dc-proof-k">Commercial Model</span>
-                <span className="dc-proof-v">Permanent One-Time Credits</span>
-              </div>
-            </div>
+          <section className="dc-hero" style={{ textAlign: "center" }}>
+            <h1 className="dc-hero-title" style={{ margin: "0 auto 10px" }}>EU E-Invoice &amp; Compliance Workbench</h1>
+            <p className="dc-hero-lead" style={{ margin: "0 auto" }}>
+              Create ZUGFeRD, XRechnung, Factur-X PDF/A-3, GiroCode QR, and Japan Qualified Invoices locally.
+            </p>
           </section>
 
           <DocumentWorkbench initialPayload={DEFAULT_DOCUMENT_PAYLOAD} />
@@ -180,9 +163,8 @@ export default function HomePage() {
                       <span className="dc-badge dc-badge-cobalt">{tpl.badge}</span>
                       <span style={{ fontSize: "0.76rem", color: "var(--dc-ink-subtle)" }}>{tpl.region}</span>
                     </div>
-                    <strong style={{ fontSize: "0.98rem", color: "var(--dc-ink)" }}>{tpl.h1.split("—")[0].trim()}</strong>
-                    <span style={{ fontSize: "0.84rem", color: "var(--dc-ink-muted)" }}>{tpl.standard}</span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "0.84rem", fontWeight: 700, color: "var(--dc-primary)", marginTop: "auto" }}>
+                    <strong style={{ fontSize: "0.96rem", color: "var(--dc-ink)" }}>{tpl.h1.split("—")[0].trim()}</strong>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "0.82rem", fontWeight: 600, color: "var(--dc-primary)", marginTop: "auto" }}>
                       Open Template <ArrowRight size={14} />
                     </span>
                   </Link>

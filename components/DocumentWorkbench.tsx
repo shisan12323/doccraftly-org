@@ -523,114 +523,84 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
         <div
           style={{
             background: "#fff",
-            border: "1px solid #cbd5e1",
-            borderRadius: 14,
-            padding: 18,
-            marginBottom: 18,
+            borderBottom: "1px solid #e2e8f0",
+            padding: "18px 20px",
           }}
         >
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 18 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 18 }}>
             <div>
-              <label htmlFor="dc-ai-paste" style={{ display: "block", fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
-                1. Paste Client Email, WhatsApp Quote, or Old Invoice Text
+              <label htmlFor="dc-ai-paste" className="dc-label" style={{ display: "block", marginBottom: 6 }}>
+                Paste quote, email, or invoice text
               </label>
               <textarea
                 id="dc-ai-paste"
-                rows={5}
+                rows={4}
                 value={aiRawText}
                 onChange={(e) => setAiRawText(e.target.value)}
-                placeholder="Paste any messy quote or email — AI extracts seller/buyer, VAT ID, IBAN, currency, and line items straight into your EN 16931 or Japan Invoice..."
+                placeholder="Paste any quote or email to auto-fill seller, buyer, VAT ID, IBAN, and line items..."
                 style={{
                   width: "100%",
-                  fontSize: 16,
-                  padding: "10px 12px",
+                  fontSize: 15,
+                  padding: "11px 13px",
                   borderRadius: 10,
                   border: "1px solid #cbd5e1",
                   fontFamily: "inherit",
                   resize: "vertical",
                 }}
               />
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
                 {AI_QUOTE_SAMPLES.map((s) => (
                   <button
                     key={s.label}
                     type="button"
-                    className="dc-mode-tab"
-                    style={{ fontSize: 12, minHeight: 36, padding: "4px 10px" }}
                     onClick={() => {
                       setAiRawText(s.text);
                       void handleAiExtract(s.text);
+                    }}
+                    style={{
+                      padding: "6px 11px",
+                      borderRadius: 999,
+                      border: "1px solid #e2e8f0",
+                      background: "#f8fafc",
+                      color: "#334155",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
                     }}
                   >
                     {s.label}
                   </button>
                 ))}
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                 <button
                   type="button"
                   onClick={() => void handleAiExtract()}
                   disabled={aiBusy !== null}
-                  style={{
-                    minHeight: 44,
-                    padding: "0 16px",
-                    borderRadius: 10,
-                    border: "none",
-                    background: "#1d4ed8",
-                    color: "#fff",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
+                  className="dc-btn dc-btn-cobalt"
+                  style={{ width: "100%" }}
                 >
                   <Sparkles size={15} />
-                  <span>{aiBusy === "extract" ? "Extracting..." : "Extract & Fill Document"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkbenchTab("classic")}
-                  style={{
-                    minHeight: 44,
-                    padding: "0 14px",
-                    borderRadius: 10,
-                    border: "1px solid #cbd5e1",
-                    background: "#f8fafc",
-                    color: "#0f172a",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
-                  Fine-Tune in Classic Mode →
+                  <span>{aiBusy === "extract" ? "Extracting..." : "Extract & Fill Invoice"}</span>
                 </button>
               </div>
             </div>
 
-            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14 }}>
+            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-                <strong style={{ fontSize: 14 }}>2. AI Pre-Flight Tax Compliance Auditor</strong>
+                <strong style={{ fontSize: 14, color: "var(--dc-ink)" }}>Compliance Audit</strong>
                 <button
                   type="button"
                   onClick={() => void handleAiAudit()}
                   disabled={aiBusy !== null}
-                  style={{
-                    minHeight: 40,
-                    padding: "0 12px",
-                    borderRadius: 8,
-                    border: "none",
-                    background: "#0d9488",
-                    color: "#fff",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
+                  className="dc-btn dc-btn-teal dc-btn-sm"
                 >
-                  {aiBusy === "audit" ? "Auditing..." : "Run Compliance Audit"}
+                  {aiBusy === "audit" ? "Checking..." : "Run Audit"}
                 </button>
               </div>
               {!auditReport ? (
-                <p style={{ margin: 0, fontSize: 13, color: "#475569" }}>
-                  Checks EN 16931 mandatory BT fields, German §19 UStG VAT conflicts, SEPA IBAN GiroCode readiness, and Japan NTA T+13 registration format before you export.
+                <p style={{ margin: 0, fontSize: 13.5, color: "#64748b", lineHeight: 1.55 }}>
+                  Verify EN 16931 fields, VAT rules, SEPA IBAN, and Japan T+13 before export.
                 </p>
               ) : (
                 <div style={{ display: "grid", gap: 8 }}>
