@@ -324,6 +324,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
       const deductJson = (await deductRes.json().catch(() => ({}))) as {
         ok?: boolean;
         balance?: number;
+        user?: { id: string; email: string; displayName: string; credits: number; isGuest: boolean };
         error?: string;
       };
 
@@ -337,7 +338,9 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
         return;
       }
 
-      if (typeof deductJson.balance === "number") {
+      if (deductJson.user) {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: deductJson.user } }));
+      } else if (typeof deductJson.balance === "number") {
         window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { credits: deductJson.balance } }));
       }
 

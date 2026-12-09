@@ -21,8 +21,12 @@ export function PricingClient({ packs }: { packs: CreditPack[] }) {
       });
       const data = (await res.json().catch(() => ({}))) as {
         checkoutUrl?: string;
+        user?: { id: string; email: string; displayName: string; credits: number; isGuest: boolean };
         error?: string;
       };
+      if (data.user) {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: data.user } }));
+      }
       if (res.status === 401) {
         setMessage({
           kind: "warn",

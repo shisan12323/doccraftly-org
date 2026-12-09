@@ -1,15 +1,30 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser, syncFallbackSessionCredits } from "@/lib/auth";
+import {
+  createSessionToken,
+  createUserAccount,
+  getCurrentUser,
+  setSessionCookie,
+  syncFallbackSessionCredits,
+} from "@/lib/auth";
 import { deductUserCredits } from "@/lib/credits";
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser();
+    let user = await getCurrentUser();
     if (!user) {
-      return NextResponse.json(
-        { error: "Sign in or start a free guest account (10 welcome credits) to export unwatermarked files." },
-        { status: 401 }
-      );
+      const slug = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+      user = await createUserAccount({
+        email: `guest-${slug}@guest.doccraftly.org`,
+        password: crypto.randomUUID() + crypto.randomUUID(),
+        displayName: `Guest ${slug.slice(0, 5).toUpperCase()}`,
+        isGuest: true,
+      });
+      const token = await createSessionToken(user.id, user.email, {
+        displayName: user.displayName,
+        isGuest: true,
+        credits: user.credits,
+      });
+      await setSessionCookie(token);
     }
 
     const body = (await request.json().catch(() => ({}))) as {
@@ -35,7 +50,11 @@ export async function POST(request: Request) {
     }
 
     await syncFallbackSessionCredits(user, res.balance);
-    return NextResponse.json({ ok: true, balance: res.balance });
+    return NextResponse.json({
+      ok: true,
+      balance: res.balance,
+      user: { ...user, credits: res.balance },
+    });
   } catch {
     return NextResponse.json({ error: "Credit deduction failed." }, { status: 500 });
   }
