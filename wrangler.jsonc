@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "doccraftly-org",
+  "account_id": "e0ff0149e1a00cf85caccaf7ecabb97f",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "doccraftly-org"
+    }
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "SITE_URL": "https://doccraftly.org",
+    "CONTACT_EMAIL": "support@doccraftly.org",
+    "NEXT_PUBLIC_BASE_URL": "https://doccraftly.org",
+    "ANYWAY_SITE_KEY": "doccraftly-org",
+    "ANYWAY_MERCHANT_API_BASE_URL": "https://merchant-api-prod.anyway.sh",
+    "NEXT_PUBLIC_ANYWAY_ENABLED": "true"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "keep_vars": true
+}
