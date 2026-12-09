@@ -18,6 +18,9 @@ interface SessionPayload {
   uid: string;
   email: string;
   exp: number;
+  dn?: string;
+  g?: boolean;
+  cr?: number;
 }
 
 function toHex(bytes: Uint8Array): string {
@@ -109,11 +112,18 @@ async function signHmac(message: string): Promise<string> {
   return toHex(new Uint8Array(sig));
 }
 
-export async function createSessionToken(userId: string, email: string): Promise<string> {
+export async function createSessionToken(
+  userId: string,
+  email: string,
+  meta?: { displayName?: string; isGuest?: boolean; credits?: number }
+): Promise<string> {
   const payload: SessionPayload = {
     uid: userId,
     email,
     exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
+    dn: meta?.displayName,
+    g: meta?.isGuest,
+    cr: typeof meta?.credits === "number" ? meta.credits : undefined,
   };
   const encoded = base64UrlEncode(JSON.stringify(payload));
   const sig = await signHmac(encoded);
@@ -211,9 +221,47 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     };
   }
 
+  // Stateless cross-isolate fallback when Cloudflare D1 is not bound yet
   const store = getFallbackStore();
-  const user = store.users.get(payload.uid);
-  if (!user) return null;
+  let user = store.users.get(payload.uid);
+  const tokenCredits = typeof payload.cr === "number" ? payload.cr : WELCOME_CREDITS;
+  if (!user) {
+    const now = new Date().toISOString();
+    user = {
+      id: payload.uid,
+      email: payload.email || `${payload.uid}@guest.doccraftly.org`,
+      password_hash: "",
+      password_salt: "",
+      display_name: payload.dn || `Guest ${payload.uid.slice(-4).toUpperCase()}`,
+      is_guest: payload.g === false ? 0 : 1,
+      created_at: now,
+    };
+    store.users.set(user.id, user);
+    store.ledger = store.ledger.filter((e) => e.user_id !== user!.id);
+    store.ledger.push({
+      id: `crd_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+      user_id: user.id,
+      delta: tokenCredits,
+      reason: "session_hydrated",
+      ref_id: user.id,
+      created_at: now,
+    });
+  } else if (typeof payload.cr === "number") {
+    const currentSum = store.ledger
+      .filter((entry) => entry.user_id === user!.id)
+      .reduce((sum, entry) => sum + entry.delta, 0);
+    if (currentSum !== payload.cr) {
+      store.ledger = store.ledger.filter((e) => e.user_id !== user!.id);
+      store.ledger.push({
+        id: `crd_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+        user_id: user.id,
+        delta: payload.cr,
+        reason: "session_sync",
+        ref_id: user.id,
+        created_at: new Date().toISOString(),
+      });
+    }
+  }
   const credits = await getUserCredits(user.id);
   return {
     id: user.id,
@@ -223,6 +271,17 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     credits,
     createdAt: user.created_at,
   };
+}
+
+export async function syncFallbackSessionCredits(user: AuthUser, newCredits: number): Promise<void> {
+  const db = await getD1();
+  if (db) return;
+  const token = await createSessionToken(user.id, user.email, {
+    displayName: user.displayName,
+    isGuest: user.isGuest,
+    credits: newCredits,
+  });
+  await setSessionCookie(token);
 }
 
 export async function createUserAccount(params: {

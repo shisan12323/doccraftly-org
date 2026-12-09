@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, syncFallbackSessionCredits } from "@/lib/auth";
 import { deductUserCredits } from "@/lib/credits";
 
 export async function POST(request: Request) {
@@ -34,6 +34,7 @@ export async function POST(request: Request) {
       );
     }
 
+    await syncFallbackSessionCredits(user, res.balance);
     return NextResponse.json({ ok: true, balance: res.balance });
   } catch {
     return NextResponse.json({ error: "Credit deduction failed." }, { status: 500 });

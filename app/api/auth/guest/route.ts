@@ -17,7 +17,11 @@ export async function POST() {
       displayName: `Guest ${slug.slice(0, 5).toUpperCase()}`,
       isGuest: true,
     });
-    const token = await createSessionToken(user.id, user.email);
+    const token = await createSessionToken(user.id, user.email, {
+      displayName: user.displayName,
+      isGuest: true,
+      credits: user.credits,
+    });
     await setSessionCookie(token);
 
     return NextResponse.json({ user }, { status: 201 });

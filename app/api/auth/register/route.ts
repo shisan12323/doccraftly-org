@@ -20,7 +20,11 @@ export async function POST(request: Request) {
     }
 
     const user = await createUserAccount({ email, password, displayName, isGuest: false });
-    const token = await createSessionToken(user.id, user.email);
+    const token = await createSessionToken(user.id, user.email, {
+      displayName: user.displayName,
+      isGuest: false,
+      credits: user.credits,
+    });
     await setSessionCookie(token);
 
     return NextResponse.json({ user }, { status: 201 });
