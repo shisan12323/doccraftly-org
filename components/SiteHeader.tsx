@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronDown, Coins, User } from "lucide-react";
+import { ChevronDown, Coins, Menu, User, X } from "lucide-react";
 import { LOCALE_MAP, SUPPORTED_LOCALES, type LocaleCode } from "@/lib/i18n";
 
 interface UserSummary {
@@ -14,15 +14,31 @@ interface UserSummary {
   isGuest: boolean;
 }
 
+const DOC_NAV_LINKS: [string, string][] = [
+  ["/templates/zugferd-invoice-generator", "ZUGFeRD 2.3 PDF/A-3 Generator"],
+  ["/templates/xrechnung-xml-generator", "XRechnung 3.0 XML Generator"],
+  ["/templates/factur-x-invoice-maker", "Factur-X EN 16931 Maker"],
+  ["/templates/en-16931-einvoice-validator", "Free E-Invoice XML / PDF Validator"],
+  ["/templates/girocode-sepa-qr-invoice", "GiroCode SEPA QR Invoice"],
+  ["/templates/japan-qualified-invoice-maker", "Japan Qualified Invoice (適格請求書)"],
+  ["/templates/commercial-invoice-export-pdf", "Export Commercial Invoice PDF"],
+  ["/templates/kleinunternehmer-rechnung-19-ustg", "Kleinunternehmer §19 UStG Invoice"],
+];
+
 export function SiteHeader() {
   const pathname = usePathname() || "/";
   const router = useRouter();
   const [user, setUser] = useState<UserSummary | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const currentLocale: LocaleCode =
     SUPPORTED_LOCALES.find((loc) => loc !== "en" && (pathname === `/${loc}` || pathname.startsWith(`/${loc}/`))) ||
     "en";
   const t = LOCALE_MAP[currentLocale];
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     let active = true;
@@ -52,7 +68,7 @@ export function SiteHeader() {
     <header className="dc-header">
       <div className="dc-container dc-header-inner">
         <Link href={t.href} className="dc-brand">
-          <img src="/icon.svg" alt="DocCraftly" width={32} height={32} className="dc-brand-mark" />
+          <img src="/icon.svg" alt="DocCraftly" width={28} height={28} className="dc-brand-mark" />
           <span>DocCraftly</span>
         </Link>
 
@@ -61,29 +77,13 @@ export function SiteHeader() {
             <span>{t.navWorkbench}</span>
           </Link>
           <details style={{ position: "relative" }}>
-            <summary
-              className="dc-nav-link"
-              style={{ listStyle: "none" }}
-            >
+            <summary className="dc-nav-link" style={{ listStyle: "none" }}>
               <span>E-Invoice &amp; Docs</span>
               <ChevronDown size={14} aria-hidden="true" />
             </summary>
             <div className="dc-dropdown-panel">
-              {[
-                ["/templates/zugferd-invoice-generator", "ZUGFeRD 2.3 PDF/A-3 Generator"],
-                ["/templates/xrechnung-xml-generator", "XRechnung 3.0 XML Generator"],
-                ["/templates/factur-x-invoice-maker", "Factur-X EN 16931 Maker"],
-                ["/templates/en-16931-einvoice-validator", "Free E-Invoice XML / PDF Validator"],
-                ["/templates/girocode-sepa-qr-invoice", "GiroCode SEPA QR Invoice"],
-                ["/templates/japan-qualified-invoice-maker", "Japan Qualified Invoice (適格請求書)"],
-                ["/templates/commercial-invoice-export-pdf", "Export Commercial Invoice PDF"],
-                ["/templates/kleinunternehmer-rechnung-19-ustg", "Kleinunternehmer §19 UStG Invoice"],
-              ].map(([href, label]) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="dc-dropdown-item"
-                >
+              {DOC_NAV_LINKS.map(([href, label]) => (
+                <Link key={href} href={href} className="dc-dropdown-item">
                   <span>{label}</span>
                 </Link>
               ))}
@@ -103,7 +103,7 @@ export function SiteHeader() {
           </label>
           <select
             id="dc-lang-switcher"
-            className="dc-lang-select"
+            className="dc-lang-select dc-desktop-only"
             value={currentLocale}
             onChange={(e) => {
               const target = LOCALE_MAP[e.target.value as LocaleCode];
@@ -118,18 +118,73 @@ export function SiteHeader() {
           </select>
 
           {user ? (
-            <Link href="/library" className="dc-btn dc-btn-outline dc-btn-sm">
-              <Coins size={16} />
-              <span>{user.credits} credits</span>
+            <Link href="/library" className="dc-btn dc-btn-outline dc-btn-sm dc-header-cta">
+              <Coins size={14} />
+              <span>{user.credits}</span>
             </Link>
           ) : (
-            <Link href="/auth" className="dc-btn dc-btn-primary dc-btn-sm">
-              <User size={16} />
+            <Link href="/auth" className="dc-btn dc-btn-primary dc-btn-sm dc-header-cta">
+              <User size={14} />
               <span>{t.navSignIn}</span>
             </Link>
           )}
+
+          <button
+            type="button"
+            className="dc-mobile-menu-btn"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {menuOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
+          </button>
         </div>
       </div>
+
+      {menuOpen && (
+        <div className="dc-mobile-drawer">
+          <div className="dc-container dc-mobile-drawer-inner">
+            <div className="dc-mobile-links">
+              <Link href="/" className="dc-mobile-link" onClick={() => setMenuOpen(false)}>
+                {t.navWorkbench}
+              </Link>
+              <Link href="/pricing" className="dc-mobile-link" onClick={() => setMenuOpen(false)}>
+                {t.navPricing}
+              </Link>
+              <Link href="/library" className="dc-mobile-link" onClick={() => setMenuOpen(false)}>
+                {t.navLibrary}
+              </Link>
+            </div>
+            <div className="dc-mobile-subhead">Popular E-Invoice &amp; Compliance Tools</div>
+            <div className="dc-mobile-sublinks">
+              {DOC_NAV_LINKS.slice(0, 6).map(([href, label]) => (
+                <Link key={href} href={href} className="dc-mobile-sublink" onClick={() => setMenuOpen(false)}>
+                  {label}
+                </Link>
+              ))}
+            </div>
+            <div className="dc-mobile-lang-row">
+              <span>Language</span>
+              <select
+                aria-label="Mobile Language"
+                className="dc-lang-select"
+                value={currentLocale}
+                onChange={(e) => {
+                  const target = LOCALE_MAP[e.target.value as LocaleCode];
+                  setMenuOpen(false);
+                  if (target) router.push(target.href);
+                }}
+              >
+                {SUPPORTED_LOCALES.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {LOCALE_MAP[loc].label} · {LOCALE_MAP[loc].nativeName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

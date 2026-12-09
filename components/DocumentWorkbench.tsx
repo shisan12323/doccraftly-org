@@ -493,8 +493,8 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
             transition: "all 0.15s ease",
           }}
         >
-          <Sparkles size={15} aria-hidden="true" style={{ color: workbenchTab === "ai" ? "#1d4ed8" : "currentColor" }} />
-          <span>AI Smart Mode (Paste Quote + Compliance Audit)</span>
+          <Sparkles size={15} aria-hidden="true" style={{ flexShrink: 0, color: workbenchTab === "ai" ? "#1d4ed8" : "currentColor" }} />
+          <span style={{ whiteSpace: "nowrap" }}>AI Smart Mode</span>
         </button>
         <button
           type="button"
@@ -508,13 +508,14 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
             cursor: "pointer",
             fontWeight: 600,
             fontSize: 13.5,
+            whiteSpace: "nowrap",
             background: workbenchTab === "classic" ? "#ffffff" : "transparent",
             color: workbenchTab === "classic" ? "#0a1120" : "#475569",
             boxShadow: workbenchTab === "classic" ? "0 1px 3px rgba(10,17,32,0.08)" : "none",
             transition: "all 0.15s ease",
           }}
         >
-          Classic Manual Mode (Full 5-Format Editor)
+          Classic Editor
         </button>
       </div>
 
