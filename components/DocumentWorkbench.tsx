@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
+  Sparkles,
 } from "lucide-react";
 import {
   computeTotals,
@@ -70,6 +71,134 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null);
   const [showXml, setShowXml] = useState(false);
+  const [workbenchTab, setWorkbenchTab] = useState<"ai" | "classic">("ai");
+  const [aiRawText, setAiRawText] = useState("");
+  const [aiBusy, setAiBusy] = useState<"extract" | "audit" | null>(null);
+  const [auditReport, setAuditReport] = useState<{
+    score: number;
+    status: "pass" | "warn" | "fail";
+    checks: Array<{ severity: "pass" | "warn" | "error"; title: string; detail: string; autoFixKey?: string }>;
+  } | null>(null);
+
+  const AI_QUOTE_SAMPLES = [
+    {
+      label: "German ZUGFeRD B2B Quote",
+      text: "Rechnung RE-2026-410 an Alpine Retail AG, Maximilianstr. 22, 80539 München. Von: Nordic Craft GmbH, USt-IdNr DE298441203, IBAN DE89370400440532013000.\n- UX Audit & E-Invoice Integration 1x 1800 EUR\n- Monthly Compliance Support 2x 350 EUR\n19% MwSt, zahlbar innerhalb 14 Tagen.",
+    },
+    {
+      label: "Japan Qualified Invoice インボイス",
+      text: "適格請求書 登録番号 T1234567890123 株式会社ドッククラフトリー\n宛先: 山田商事株式会社 御中\n- Webシステム保守 1x 120000 JPY\n- クラウド設計支援 1x 80000 JPY\n消費税10%",
+    },
+    {
+      label: "US Export Commercial Invoice",
+      text: "Commercial Invoice INV-2026-908 FOB Hamburg. Seller: Northline Hardware LLC. Buyer: Pacific Import Co.\n- CNC Aluminum Brackets 200x 14.50 USD\n- Stainless Fastener Kits 50x 22.00 USD\nExport 0% tax.",
+    },
+  ];
+
+  const handleAiExtract = async (overrideText?: string) => {
+    const raw = (overrideText ?? aiRawText).trim();
+    if (!raw) {
+      setStatus({ kind: "warn", text: "Paste an email, WhatsApp quote, or old invoice text first." });
+      return;
+    }
+    setAiBusy("extract");
+    setStatus(null);
+    try {
+      const res = await fetch("/api/ai/extract-invoice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rawText: raw, modeHint: doc.mode }),
+      });
+      const data = (await res.json()) as Partial<DocumentPayload> & {
+        items?: Array<{ description: string; quantity: number; unitPrice: number; taxRate: number }>;
+        source?: string;
+        error?: string;
+      };
+      if (!res.ok || data.error) {
+        setStatus({ kind: "err", text: data.error || "Extraction failed." });
+        return;
+      }
+      setDoc((prev) => ({
+        ...prev,
+        mode: data.mode || prev.mode,
+        currency: data.currency || prev.currency,
+        invoiceNumber: data.invoiceNumber || prev.invoiceNumber,
+        issueDate: data.issueDate || prev.issueDate,
+        dueDate: data.dueDate || prev.dueDate,
+        sellerName: data.sellerName || prev.sellerName,
+        sellerAddress: data.sellerAddress || prev.sellerAddress,
+        sellerVatId: data.sellerVatId ?? prev.sellerVatId,
+        buyerName: data.buyerName || prev.buyerName,
+        buyerAddress: data.buyerAddress || prev.buyerAddress,
+        buyerVatId: data.buyerVatId ?? prev.buyerVatId,
+        iban: data.iban ?? prev.iban,
+        bic: data.bic ?? prev.bic,
+        japanRegNumber: data.japanRegNumber ?? prev.japanRegNumber,
+        paymentNote: data.paymentNote ?? prev.paymentNote,
+        items: Array.isArray(data.items) && data.items.length > 0
+          ? data.items.map((it, idx) => ({
+              id: `ai-${Date.now()}-${idx}`,
+              description: it.description,
+              quantity: it.quantity,
+              unitCode: "C62",
+              unitPrice: it.unitPrice,
+              taxRate: it.taxRate,
+            }))
+          : prev.items,
+      }));
+      setStatus({
+        kind: "ok",
+        text: `Extracted fields into your live document (${data.source === "ai" ? "Live AI" : "Smart Parser"}). Run Compliance Audit or switch to Classic Manual Mode to fine-tune.`,
+      });
+    } catch {
+      setStatus({ kind: "err", text: "Network error during AI extraction." });
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const handleAiAudit = async () => {
+    setAiBusy("audit");
+    setStatus(null);
+    try {
+      const res = await fetch("/api/ai/audit-invoice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(doc),
+      });
+      const data = (await res.json()) as {
+        score: number;
+        status: "pass" | "warn" | "fail";
+        checks: Array<{ severity: "pass" | "warn" | "error"; title: string; detail: string; autoFixKey?: string }>;
+      };
+      if (res.ok && Array.isArray(data.checks)) {
+        setAuditReport(data);
+        setStatus({ kind: data.status === "fail" ? "warn" : "ok", text: `Compliance Audit Score: ${data.score}/100.` });
+      }
+    } catch {
+      setStatus({ kind: "err", text: "Unable to run compliance audit." });
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const handleApplyAuditFix = (key: string) => {
+    if (key === "zero_vat_kleinunternehmer") {
+      setDoc((prev) => ({
+        ...prev,
+        items: prev.items.map((it) => ({ ...it, taxRate: 0 })),
+        paymentNote: "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.",
+      }));
+      setStatus({ kind: "ok", text: "Applied 1-click fix: zeroed VAT on all line items and added § 19 UStG note." });
+    } else if (key === "fix_japan_reg") {
+      setDoc((prev) => ({ ...prev, japanRegNumber: "T1234567890123" }));
+      setStatus({ kind: "ok", text: "Applied valid T + 13-digit placeholder format. Replace with your NTA registration ID." });
+    } else if (key === "add_due_date") {
+      const due = new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10);
+      setDoc((prev) => ({ ...prev, dueDate: due }));
+      setStatus({ kind: "ok", text: `Set Net-14 payment due date (${due}).` });
+    }
+  };
 
   // Validator state
   const [validatorInput, setValidatorInput] = useState<string>("");
@@ -329,6 +458,217 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
 
   return (
     <section className="dc-workbench" id="workbench" aria-label="DocCraftly Compliance Workbench">
+      {/* Dual-Mode Tab Bar: AI Smart Mode vs Classic Manual Mode */}
+      <div
+        role="tablist"
+        aria-label="Workbench Experience Mode"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 8,
+          padding: 6,
+          background: "#e2e8f0",
+          borderRadius: 14,
+          marginBottom: 14,
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workbenchTab === "ai"}
+          onClick={() => setWorkbenchTab("ai")}
+          style={{
+            minHeight: 46,
+            borderRadius: 10,
+            border: "none",
+            cursor: "pointer",
+            fontWeight: 700,
+            fontSize: 15,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            background: workbenchTab === "ai" ? "#1d4ed8" : "transparent",
+            color: workbenchTab === "ai" ? "#fff" : "#0f172a",
+          }}
+        >
+          <Sparkles size={16} aria-hidden="true" />
+          <span>AI Smart Mode (Paste Quote + Compliance Audit)</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workbenchTab === "classic"}
+          onClick={() => setWorkbenchTab("classic")}
+          style={{
+            minHeight: 46,
+            borderRadius: 10,
+            border: "none",
+            cursor: "pointer",
+            fontWeight: 700,
+            fontSize: 15,
+            background: workbenchTab === "classic" ? "#0f172a" : "transparent",
+            color: workbenchTab === "classic" ? "#fff" : "#0f172a",
+          }}
+        >
+          Classic Manual Mode (Full 5-Format Editor)
+        </button>
+      </div>
+
+      {workbenchTab === "ai" && (
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #cbd5e1",
+            borderRadius: 14,
+            padding: 18,
+            marginBottom: 18,
+          }}
+        >
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 18 }}>
+            <div>
+              <label htmlFor="dc-ai-paste" style={{ display: "block", fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
+                1. Paste Client Email, WhatsApp Quote, or Old Invoice Text
+              </label>
+              <textarea
+                id="dc-ai-paste"
+                rows={5}
+                value={aiRawText}
+                onChange={(e) => setAiRawText(e.target.value)}
+                placeholder="Paste any messy quote or email — AI extracts seller/buyer, VAT ID, IBAN, currency, and line items straight into your EN 16931 or Japan Invoice..."
+                style={{
+                  width: "100%",
+                  fontSize: 16,
+                  padding: "10px 12px",
+                  borderRadius: 10,
+                  border: "1px solid #cbd5e1",
+                  fontFamily: "inherit",
+                  resize: "vertical",
+                }}
+              />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                {AI_QUOTE_SAMPLES.map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    className="dc-mode-tab"
+                    style={{ fontSize: 12, minHeight: 36, padding: "4px 10px" }}
+                    onClick={() => {
+                      setAiRawText(s.text);
+                      void handleAiExtract(s.text);
+                    }}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => void handleAiExtract()}
+                  disabled={aiBusy !== null}
+                  style={{
+                    minHeight: 44,
+                    padding: "0 16px",
+                    borderRadius: 10,
+                    border: "none",
+                    background: "#1d4ed8",
+                    color: "#fff",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <Sparkles size={15} />
+                  <span>{aiBusy === "extract" ? "Extracting..." : "Extract & Fill Document"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWorkbenchTab("classic")}
+                  style={{
+                    minHeight: 44,
+                    padding: "0 14px",
+                    borderRadius: 10,
+                    border: "1px solid #cbd5e1",
+                    background: "#f8fafc",
+                    color: "#0f172a",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Fine-Tune in Classic Mode →
+                </button>
+              </div>
+            </div>
+
+            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 14 }}>2. AI Pre-Flight Tax Compliance Auditor</strong>
+                <button
+                  type="button"
+                  onClick={() => void handleAiAudit()}
+                  disabled={aiBusy !== null}
+                  style={{
+                    minHeight: 40,
+                    padding: "0 12px",
+                    borderRadius: 8,
+                    border: "none",
+                    background: "#0d9488",
+                    color: "#fff",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {aiBusy === "audit" ? "Auditing..." : "Run Compliance Audit"}
+                </button>
+              </div>
+              {!auditReport ? (
+                <p style={{ margin: 0, fontSize: 13, color: "#475569" }}>
+                  Checks EN 16931 mandatory BT fields, German §19 UStG VAT conflicts, SEPA IBAN GiroCode readiness, and Japan NTA T+13 registration format before you export.
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: auditReport.status === "pass" ? "#047857" : auditReport.status === "warn" ? "#b45309" : "#b91c1c" }}>
+                    Readiness Score: {auditReport.score} / 100
+                  </div>
+                  {auditReport.checks.map((c, idx) => (
+                    <div key={idx} style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: 10, fontSize: 12 }}>
+                      <div style={{ fontWeight: 700, color: c.severity === "pass" ? "#047857" : c.severity === "warn" ? "#b45309" : "#b91c1c" }}>
+                        {c.severity === "pass" ? "✓ " : c.severity === "warn" ? "⚠ " : "✕ "}
+                        {c.title}
+                      </div>
+                      <div style={{ color: "#475569", marginTop: 2 }}>{c.detail}</div>
+                      {c.autoFixKey && (
+                        <button
+                          type="button"
+                          onClick={() => handleApplyAuditFix(c.autoFixKey!)}
+                          style={{
+                            marginTop: 6,
+                            minHeight: 34,
+                            padding: "4px 10px",
+                            borderRadius: 6,
+                            border: "1px solid #1d4ed8",
+                            background: "#eff6ff",
+                            color: "#1d4ed8",
+                            fontWeight: 700,
+                            fontSize: 12,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Apply 1-Click Fix
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mode Switcher */}
       <div className="dc-mode-bar" role="tablist" aria-label="Document Modes">
         {MODE_TABS.map((tab) => {
