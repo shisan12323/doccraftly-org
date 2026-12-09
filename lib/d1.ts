@@ -17,9 +17,11 @@ export interface CloudflareAppEnv {
   R2_BUCKET?: R2BucketLike;
   AUTH_SECRET?: string;
   ANYWAY_API_KEY?: string;
+  ANYWAY_MERCHANT_API_KEY?: string;
   ANYWAY_ORG_ID?: string;
   ANYWAY_WEBHOOK_SECRET?: string;
   ANYWAY_MERCHANT_API_BASE_URL?: string;
+  ANYWAY_WEBHOOK_SIGNING_KEY_URL?: string;
   ANYWAY_PRODUCT_MAP?: string;
   ANYWAY_SITE_KEY?: string;
   SITE_URL?: string;
@@ -58,9 +60,11 @@ export async function getCfEnv(): Promise<CloudflareAppEnv> {
   return {
     AUTH_SECRET: process.env.AUTH_SECRET,
     ANYWAY_API_KEY: process.env.ANYWAY_API_KEY,
+    ANYWAY_MERCHANT_API_KEY: process.env.ANYWAY_MERCHANT_API_KEY,
     ANYWAY_ORG_ID: process.env.ANYWAY_ORG_ID,
     ANYWAY_WEBHOOK_SECRET: process.env.ANYWAY_WEBHOOK_SECRET,
     ANYWAY_MERCHANT_API_BASE_URL: process.env.ANYWAY_MERCHANT_API_BASE_URL,
+    ANYWAY_WEBHOOK_SIGNING_KEY_URL: process.env.ANYWAY_WEBHOOK_SIGNING_KEY_URL,
     ANYWAY_PRODUCT_MAP: process.env.ANYWAY_PRODUCT_MAP,
     ANYWAY_SITE_KEY: process.env.ANYWAY_SITE_KEY || "doccraftly-org",
     SITE_URL: process.env.SITE_URL || process.env.NEXT_PUBLIC_BASE_URL || "https://doccraftly.org",

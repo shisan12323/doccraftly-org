@@ -73,7 +73,7 @@ export function LibraryClient() {
         <h2 style={{ marginTop: 0 }}>Sign In to Access Your Cloud Archive</h2>
         <p style={{ color: "var(--dc-ink-muted)" }}>
           Archive PDF/A-3 invoices, embedded EN 16931 XML files, and export documents in private Cloudflare R2 storage.
-          New accounts and instant guest sessions include 10 free welcome credits.
+          New accounts and instant guest sessions include 2 free trial credits.
         </p>
         <div className="dc-action-bar">
           <Link href="/auth" className="dc-btn dc-btn-primary">Sign In / Instant Guest</Link>

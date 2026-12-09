@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import { getCfEnv, getD1, getFallbackStore } from "@/lib/d1";
+import { evaluateFreeTrialGrant, FREE_TRIAL_CREDITS, recordTrialSignalAndSealDevice } from "@/lib/anti-abuse";
 
 export const SESSION_COOKIE_NAME = "dc_session";
-export const WELCOME_CREDITS = 10;
+export const WELCOME_CREDITS = FREE_TRIAL_CREDITS;
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 export interface AuthUser {
@@ -224,7 +225,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   // Stateless cross-isolate fallback when Cloudflare D1 is not bound yet
   const store = getFallbackStore();
   let user = store.users.get(payload.uid);
-  const tokenCredits = typeof payload.cr === "number" ? payload.cr : WELCOME_CREDITS;
+  const tokenCredits = typeof payload.cr === "number" ? payload.cr : 0;
   if (!user) {
     const now = new Date().toISOString();
     user = {
@@ -289,6 +290,7 @@ export async function createUserAccount(params: {
   password: string;
   displayName?: string;
   isGuest?: boolean;
+  request?: Request;
 }): Promise<AuthUser> {
   const id = `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const email = params.email.trim().toLowerCase();
@@ -297,6 +299,8 @@ export async function createUserAccount(params: {
   const { hash, salt } = await hashPassword(params.password);
   const now = new Date().toISOString();
   const ledgerId = `crd_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const decision = await evaluateFreeTrialGrant({ request: params.request, email });
+  const initialCredits = decision.grantCredits;
 
   const db = await getD1();
   if (db) {
@@ -307,10 +311,12 @@ export async function createUserAccount(params: {
       .bind(id, email, hash, salt, displayName, isGuest, now, now)
       .run();
 
-    await db
-      .prepare("INSERT INTO credit_ledger (id, user_id, delta, reason, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(ledgerId, id, WELCOME_CREDITS, "welcome_grant", id, now)
-      .run();
+    if (initialCredits > 0) {
+      await db
+        .prepare("INSERT INTO credit_ledger (id, user_id, delta, reason, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(ledgerId, id, initialCredits, "welcome_grant", id, now)
+        .run();
+    }
   } else {
     const store = getFallbackStore();
     for (const existing of store.users.values()) {
@@ -327,22 +333,26 @@ export async function createUserAccount(params: {
       is_guest: isGuest,
       created_at: now,
     });
-    store.ledger.push({
-      id: ledgerId,
-      user_id: id,
-      delta: WELCOME_CREDITS,
-      reason: "welcome_grant",
-      ref_id: id,
-      created_at: now,
-    });
+    if (initialCredits > 0) {
+      store.ledger.push({
+        id: ledgerId,
+        user_id: id,
+        delta: initialCredits,
+        reason: "welcome_grant",
+        ref_id: id,
+        created_at: now,
+      });
+    }
   }
+
+  await recordTrialSignalAndSealDevice(id, decision);
 
   return {
     id,
     email,
     displayName,
     isGuest: isGuest === 1,
-    credits: WELCOME_CREDITS,
+    credits: initialCredits,
     createdAt: now,
   };
 }

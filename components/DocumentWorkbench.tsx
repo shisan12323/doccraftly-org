@@ -333,7 +333,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
           kind: "warn",
           text:
             deductJson.error ||
-            "Sign in or start a free guest account (10 welcome credits) to export unwatermarked files.",
+            "Sign in or start a free guest account (2 free trial credits) to export unwatermarked files.",
         });
         return;
       }

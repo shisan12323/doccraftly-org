@@ -58,7 +58,7 @@ const HOME_FAQS = [
   },
   {
     q: "Do I need a recurring subscription to export clean unwatermarked e-invoices?",
-    a: "No. DocCraftly uses permanent one-time credit packs starting at $9 for 30 clean exports, plus 10 free welcome credits when you start an account or instant guest session.",
+    a: "No. DocCraftly uses permanent one-time credit packs starting at $9 for 30 clean exports, plus 2 free trial credits when you start an account or instant guest session.",
   },
 ];
 

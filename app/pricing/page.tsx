@@ -28,7 +28,7 @@ export default function PricingPage() {
         <h1 className="dc-hero-title">One-Time Credit Packs for Clean Compliance Exports</h1>
         <p className="dc-hero-lead">
           Calculate totals, validate EN 16931 XML, and download watermarked drafts for free. Spend 1 credit per clean
-          unwatermarked PDF/A-3, XML, or batch ZIP export. Every new account starts with 10 free welcome credits.
+          unwatermarked PDF/A-3, XML, or batch ZIP export. Every new account starts with 2 free trial credits.
         </p>
       </section>
 

@@ -17,7 +17,7 @@ export default function RefundPolicyPage() {
         <h2>1. Try Before You Buy</h2>
         <p>
           Every user can calculate totals, validate XML/PDF invoices, inspect generated EN 16931 XML, and download
-          watermarked drafts free of charge. New accounts also receive 10 free welcome credits to test clean exports
+          watermarked drafts free of charge. New accounts also receive 2 free trial credits to test clean exports
           before purchasing a pack.
         </p>
 

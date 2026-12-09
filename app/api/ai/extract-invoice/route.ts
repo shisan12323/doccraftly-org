@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkApiRateLimit, rateLimitErrorResponse } from "@/lib/anti-abuse";
 
 interface ExtractRequest {
   rawText?: string;
@@ -115,6 +116,15 @@ function deterministicExtract(rawText: string, modeHint?: string): ExtractedInvo
 
 export async function POST(request: Request) {
   try {
+    const burst = await checkApiRateLimit(request, { scope: "ai_extract_min", limit: 6, windowSec: 60 });
+    if (!burst.allowed) {
+      return rateLimitErrorResponse(burst, "Too many AI extraction requests. Please wait a moment and try again.");
+    }
+    const daily = await checkApiRateLimit(request, { scope: "ai_extract_day", limit: 20, windowSec: 86400 });
+    if (!daily.allowed) {
+      return rateLimitErrorResponse(daily, "Daily AI extraction limit reached. Classic Manual Mode remains unlimited.");
+    }
+
     const body = (await request.json().catch(() => ({}))) as ExtractRequest;
     const rawText = (body.rawText || "").trim().slice(0, 6000);
     if (!rawText) {

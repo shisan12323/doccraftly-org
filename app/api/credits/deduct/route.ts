@@ -18,6 +18,7 @@ export async function POST(request: Request) {
         password: crypto.randomUUID() + crypto.randomUUID(),
         displayName: `Guest ${slug.slice(0, 5).toUpperCase()}`,
         isGuest: true,
+        request,
       });
       const token = await createSessionToken(user.id, user.email, {
         displayName: user.displayName,

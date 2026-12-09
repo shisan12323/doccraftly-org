@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { createSessionToken, createUserAccount, setSessionCookie } from "@/lib/auth";
+import { checkApiRateLimit, rateLimitErrorResponse } from "@/lib/anti-abuse";
 
 export async function POST(request: Request) {
   try {
+    const rl = await checkApiRateLimit(request, { scope: "auth_register", limit: 12, windowSec: 900 });
+    if (!rl.allowed) {
+      return rateLimitErrorResponse(rl, "Too many registration attempts. Please try again in a few minutes.");
+    }
     const body = (await request.json()) as {
       email?: string;
       password?: string;
@@ -19,7 +24,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
     }
 
-    const user = await createUserAccount({ email, password, displayName, isGuest: false });
+    const user = await createUserAccount({ email, password, displayName, isGuest: false, request });
     const token = await createSessionToken(user.id, user.email, {
       displayName: user.displayName,
       isGuest: false,

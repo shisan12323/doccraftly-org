@@ -86,7 +86,7 @@ export function AuthClient() {
 
         <p style={{ margin: "0 0 14px", fontSize: "0.9rem", color: "var(--dc-ink-muted)" }}>
           {tab === "register"
-            ? "New accounts include 10 free welcome credits for clean PDF/A-3 + XML exports and R2 archiving."
+            ? "New accounts include 2 free trial credits for clean PDF/A-3 + XML exports and R2 archiving."
             : "Sign in to access your saved compliance documents and permanent credit balance."}
         </p>
 

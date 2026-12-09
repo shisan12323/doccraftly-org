@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkApiRateLimit, rateLimitErrorResponse } from "@/lib/anti-abuse";
 
 interface AuditCheck {
   severity: "pass" | "warn" | "error";
@@ -24,6 +25,15 @@ interface AuditPayload {
 
 export async function POST(request: Request) {
   try {
+    const burst = await checkApiRateLimit(request, { scope: "ai_audit_min", limit: 6, windowSec: 60 });
+    if (!burst.allowed) {
+      return rateLimitErrorResponse(burst, "Too many AI compliance audit requests. Please wait a moment and try again.");
+    }
+    const daily = await checkApiRateLimit(request, { scope: "ai_audit_day", limit: 20, windowSec: 86400 });
+    if (!daily.allowed) {
+      return rateLimitErrorResponse(daily, "Daily AI compliance audit limit reached for this network.");
+    }
+
     const doc = (await request.json().catch(() => ({}))) as AuditPayload;
     const checks: AuditCheck[] = [];
     const items = Array.isArray(doc.items) ? doc.items : [];
