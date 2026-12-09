@@ -8,6 +8,7 @@ const LAST_MODIFIED = new Date("2026-12-09T00:00:00.000Z");
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, lastModified: LAST_MODIFIED, changeFrequency: "weekly", priority: 1.0 },
+    { url: `${SITE_URL}/templates`, lastModified: LAST_MODIFIED, changeFrequency: "weekly", priority: 0.95 },
     { url: `${SITE_URL}/pricing`, lastModified: LAST_MODIFIED, changeFrequency: "monthly", priority: 0.85 },
     { url: `${SITE_URL}/about`, lastModified: LAST_MODIFIED, changeFrequency: "monthly", priority: 0.6 },
     { url: `${SITE_URL}/contact`, lastModified: LAST_MODIFIED, changeFrequency: "monthly", priority: 0.5 },
