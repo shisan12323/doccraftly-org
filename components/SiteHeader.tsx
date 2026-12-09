@@ -58,19 +58,65 @@ export function SiteHeader() {
 
         <nav className="dc-nav" aria-label="Main Navigation">
           <Link href="/" className="dc-nav-link">
-            {t.navWorkbench}
+            <span>{t.navWorkbench}</span>
           </Link>
-          <Link href="/#templates" className="dc-nav-link">
-            {t.navTemplates}
-          </Link>
-          <Link href="/templates/en-16931-einvoice-validator" className="dc-nav-link">
-            {t.navValidator}
-          </Link>
+          <details style={{ position: "relative" }}>
+            <summary
+              className="dc-nav-link"
+              style={{ listStyle: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+            >
+              <span>E-Invoice &amp; Docs ▾</span>
+            </summary>
+            <div
+              style={{
+                position: "absolute",
+                top: "100%",
+                left: 0,
+                marginTop: 8,
+                minWidth: 280,
+                background: "#ffffff",
+                border: "1px solid #cbd5e1",
+                borderRadius: 12,
+                padding: 8,
+                boxShadow: "0 14px 36px rgba(15,23,42,0.14)",
+                zIndex: 60,
+                display: "grid",
+                gap: 2,
+              }}
+            >
+              {[
+                ["/templates/zugferd-invoice-generator", "ZUGFeRD 2.3 PDF/A-3 Generator"],
+                ["/templates/xrechnung-xml-generator", "XRechnung 3.0 XML Generator"],
+                ["/templates/factur-x-invoice-maker", "Factur-X EN 16931 Maker"],
+                ["/templates/en-16931-einvoice-validator", "Free E-Invoice XML / PDF Validator"],
+                ["/templates/girocode-sepa-qr-invoice", "GiroCode SEPA QR Invoice"],
+                ["/templates/japan-qualified-invoice-maker", "Japan Qualified Invoice (適格請求書)"],
+                ["/templates/commercial-invoice-export-pdf", "Export Commercial Invoice PDF"],
+                ["/templates/kleinunternehmer-rechnung-19-ustg", "Kleinunternehmer §19 UStG Invoice"],
+              ].map(([href, label]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  style={{
+                    display: "block",
+                    padding: "9px 10px",
+                    borderRadius: 8,
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                    color: "#0f172a",
+                    textDecoration: "none",
+                  }}
+                >
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </div>
+          </details>
           <Link href="/pricing" className="dc-nav-link">
-            {t.navPricing}
+            <span>{t.navPricing}</span>
           </Link>
           <Link href="/library" className="dc-nav-link">
-            {t.navLibrary}
+            <span>{t.navLibrary}</span>
           </Link>
         </nav>
 
