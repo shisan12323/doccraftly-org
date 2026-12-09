@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Coins, User } from "lucide-react";
+import { ChevronDown, Coins, User } from "lucide-react";
 import { LOCALE_MAP, SUPPORTED_LOCALES, type LocaleCode } from "@/lib/i18n";
 
 interface UserSummary {
@@ -63,27 +63,12 @@ export function SiteHeader() {
           <details style={{ position: "relative" }}>
             <summary
               className="dc-nav-link"
-              style={{ listStyle: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+              style={{ listStyle: "none" }}
             >
-              <span>E-Invoice &amp; Docs ▾</span>
+              <span>E-Invoice &amp; Docs</span>
+              <ChevronDown size={14} aria-hidden="true" />
             </summary>
-            <div
-              style={{
-                position: "absolute",
-                top: "100%",
-                left: 0,
-                marginTop: 8,
-                minWidth: 280,
-                background: "#ffffff",
-                border: "1px solid #cbd5e1",
-                borderRadius: 12,
-                padding: 8,
-                boxShadow: "0 14px 36px rgba(15,23,42,0.14)",
-                zIndex: 60,
-                display: "grid",
-                gap: 2,
-              }}
-            >
+            <div className="dc-dropdown-panel">
               {[
                 ["/templates/zugferd-invoice-generator", "ZUGFeRD 2.3 PDF/A-3 Generator"],
                 ["/templates/xrechnung-xml-generator", "XRechnung 3.0 XML Generator"],
@@ -97,15 +82,7 @@ export function SiteHeader() {
                 <Link
                   key={href}
                   href={href}
-                  style={{
-                    display: "block",
-                    padding: "9px 10px",
-                    borderRadius: 8,
-                    fontSize: 13.5,
-                    fontWeight: 600,
-                    color: "#0f172a",
-                    textDecoration: "none",
-                  }}
+                  className="dc-dropdown-item"
                 >
                   <span>{label}</span>
                 </Link>

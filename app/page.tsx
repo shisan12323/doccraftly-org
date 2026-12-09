@@ -75,19 +75,43 @@ export default function HomePage() {
   const categories = ["EU E-Invoice", "Japan Invoice", "Export & Trade", "Receipts & Payroll", "Global VAT"] as const;
 
   return (
-    <div className="dc-container">
+    <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      <section className="dc-hero">
-        <div className="dc-hero-badge">{t.heroBadge}</div>
-        <h1 className="dc-hero-title">{t.heroTitle}</h1>
-        <p className="dc-hero-lead">{t.heroSubtitle}</p>
-      </section>
+      <div className="dc-hero-band">
+        <div className="dc-container">
+          <section className="dc-hero">
+            <div className="dc-hero-badge">{t.heroBadge}</div>
+            <h1 className="dc-hero-title">{t.heroTitle}</h1>
+            <p className="dc-hero-lead">{t.heroSubtitle}</p>
+            <div className="dc-proof-bar" aria-label="Compliance Architecture">
+              <div className="dc-proof-item">
+                <span className="dc-proof-k">EU Standard</span>
+                <span className="dc-proof-v">EN 16931 · ZUGFeRD 2.3 · Factur-X</span>
+              </div>
+              <div className="dc-proof-item">
+                <span className="dc-proof-k">SEPA Instant QR</span>
+                <span className="dc-proof-v">EPC069-12 GiroCode Embedded</span>
+              </div>
+              <div className="dc-proof-item">
+                <span className="dc-proof-k">Verification</span>
+                <span className="dc-proof-v">Local Browser XML / PDF Validator</span>
+              </div>
+              <div className="dc-proof-item">
+                <span className="dc-proof-k">Commercial Model</span>
+                <span className="dc-proof-v">Permanent One-Time Credits</span>
+              </div>
+            </div>
+          </section>
 
-      <DocumentWorkbench initialPayload={DEFAULT_DOCUMENT_PAYLOAD} />
+          <DocumentWorkbench initialPayload={DEFAULT_DOCUMENT_PAYLOAD} />
+        </div>
+      </div>
 
+      <div className="dc-container">
       {/* Visible original 1200x630 illustration matching og:image */}
       <section className="dc-section">
+        <span className="dc-eyebrow-label">Statutory Engines</span>
         <h2 className="dc-section-heading">{t.complianceHeading}</h2>
         <p className="dc-section-sub">
           Built around statutory schemas—UN/CEFACT CII XML (EN 16931), EPC069-12 SEPA QR, Japan NTA Qualified Invoice
@@ -134,6 +158,7 @@ export default function HomePage() {
 
       {/* 28 Compliance Templates Directory */}
       <section className="dc-section" id="templates">
+        <span className="dc-eyebrow-label">Jurisdiction Templates</span>
         <h2 className="dc-section-heading">{t.templatesHeading}</h2>
         <p className="dc-section-sub">
           Choose a jurisdiction-specific template pre-loaded with statutory tax rules, required fields, and compliance
@@ -198,6 +223,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-    </div>
+      </div>
+    </>
   );
 }

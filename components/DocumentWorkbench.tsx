@@ -465,11 +465,10 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr",
-          gap: 8,
+          gap: 6,
           padding: 6,
-          background: "#e2e8f0",
-          borderRadius: 14,
-          marginBottom: 14,
+          background: "#f1f5f9",
+          borderBottom: "1px solid #e2e8f0",
         }}
       >
         <button
@@ -478,21 +477,23 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
           aria-selected={workbenchTab === "ai"}
           onClick={() => setWorkbenchTab("ai")}
           style={{
-            minHeight: 46,
-            borderRadius: 10,
-            border: "none",
+            minHeight: 42,
+            borderRadius: 9,
+            border: workbenchTab === "ai" ? "1px solid rgba(10,17,32,0.09)" : "1px solid transparent",
             cursor: "pointer",
-            fontWeight: 700,
-            fontSize: 15,
+            fontWeight: 600,
+            fontSize: 13.5,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 8,
-            background: workbenchTab === "ai" ? "#1d4ed8" : "transparent",
-            color: workbenchTab === "ai" ? "#fff" : "#0f172a",
+            gap: 7,
+            background: workbenchTab === "ai" ? "#ffffff" : "transparent",
+            color: workbenchTab === "ai" ? "#0a1120" : "#475569",
+            boxShadow: workbenchTab === "ai" ? "0 1px 3px rgba(10,17,32,0.08)" : "none",
+            transition: "all 0.15s ease",
           }}
         >
-          <Sparkles size={16} aria-hidden="true" />
+          <Sparkles size={15} aria-hidden="true" style={{ color: workbenchTab === "ai" ? "#1d4ed8" : "currentColor" }} />
           <span>AI Smart Mode (Paste Quote + Compliance Audit)</span>
         </button>
         <button
@@ -501,14 +502,16 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
           aria-selected={workbenchTab === "classic"}
           onClick={() => setWorkbenchTab("classic")}
           style={{
-            minHeight: 46,
-            borderRadius: 10,
-            border: "none",
+            minHeight: 42,
+            borderRadius: 9,
+            border: workbenchTab === "classic" ? "1px solid rgba(10,17,32,0.09)" : "1px solid transparent",
             cursor: "pointer",
-            fontWeight: 700,
-            fontSize: 15,
-            background: workbenchTab === "classic" ? "#0f172a" : "transparent",
-            color: workbenchTab === "classic" ? "#fff" : "#0f172a",
+            fontWeight: 600,
+            fontSize: 13.5,
+            background: workbenchTab === "classic" ? "#ffffff" : "transparent",
+            color: workbenchTab === "classic" ? "#0a1120" : "#475569",
+            boxShadow: workbenchTab === "classic" ? "0 1px 3px rgba(10,17,32,0.08)" : "none",
+            transition: "all 0.15s ease",
           }}
         >
           Classic Manual Mode (Full 5-Format Editor)
