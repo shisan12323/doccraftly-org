@@ -4,15 +4,19 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Code2,
+  Copy,
   Download,
   FileArchive,
+  FileCode2,
   FileSpreadsheet,
   FileText,
   FolderUp,
   Layers,
   Lock,
+  QrCode,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -26,13 +30,18 @@ import {
   parseDroppedInvoiceFile,
   parseEuInvoiceXml,
   parsedInvoiceToDocumentPayload,
+  verifyIbanMod97,
   type EuInvoiceFormat,
   type ParsedEuInvoice,
 } from "@/lib/eu-viewer-engine";
+import { renderGiroCodeSvg } from "@/lib/girocode";
 import { buildCompliancePdf } from "@/lib/pdf-builder";
+
+export type ViewerLocaleCode = "de" | "fr" | "it" | "pl" | "nl" | "en";
 
 export interface ViewerUiLabels {
   privacyBadge: string;
+  noLoginHint: string;
   tabSingle: string;
   tabBatch: string;
   dropTitle: string;
@@ -42,34 +51,385 @@ export interface ViewerUiLabels {
   btnLoadBatchSample: string;
   btnDraftPdf: string;
   btnCleanPdf: string;
+  btnDownloadXml: string;
+  btnInspectXml: string;
+  btnHideXml: string;
+  btnClear: string;
   btnBatchExcel: string;
   btnBatchCsv: string;
   btnBatchDatev: string;
   btnBatchFec: string;
   btnBatchZip: string;
   emptyHint: string;
+  invoiceWord: string;
+  issueLabel: string;
+  dueLabel: string;
+  sellerLabel: string;
+  buyerLabel: string;
+  vatLabel: string;
+  colDesc: string;
+  colQty: string;
+  colUnit: string;
+  colVat: string;
+  colNet: string;
+  netSubtotal: string;
+  vatTotal: string;
+  totalPayable: string;
+  giroTitle: string;
+  giroSub: string;
+  copiedLabel: string;
+  copyIban: string;
+  copyInvNo: string;
+  copyAmount: string;
+  kpiCount: string;
+  kpiNet: string;
+  kpiVat: string;
+  kpiGross: string;
+  batchBarTitle: string;
+  avgScoreLabel: string;
+  colDate: string;
+  colInvNo: string;
+  colVendor: string;
+  colAction: string;
+  btnInspectRow: string;
+  ctaGetPack: string;
 }
 
-const DEFAULT_UI: ViewerUiLabels = {
-  privacyBadge: "100% Browser-Local · DSGVO / GDPR Compliant · 0 Bytes Uploaded",
-  tabSingle: "Single Invoice Viewer & Audit",
-  tabBatch: "Batch Aggregator (10–100 XML → Excel / DATEV / FEC / ZIP)",
-  dropTitle: "Drop XML, .P7M, or ZUGFeRD / Factur-X PDF files here",
-  dropSubtitle: "Supports XRechnung, ZUGFeRD, Factur-X, Italy FatturaPA (.p7m/.xml), Poland KSeF FA(3) & Belgium Peppol BIS 3.0",
-  btnSelectFiles: "Select Invoice Files",
-  btnLoadSample: "Load Sample File",
-  btnLoadBatchSample: "Try 10-Invoice Batch",
-  btnDraftPdf: "Free Draft PDF (Watermarked)",
-  btnCleanPdf: "Clean A4 PDF (1 Credit)",
-  btnBatchExcel: "Export Excel Ledger (.xls)",
-  btnBatchCsv: "Export CSV (.csv)",
-  btnBatchDatev: "German DATEV EXTF (.csv)",
-  btnBatchFec: "French FEC 18-Col (.txt)",
-  btnBatchZip: "All Clean PDFs (.zip)",
-  emptyHint: "Drop 1 file for instant human-readable preview, or drag 10–100 supplier invoices to aggregate a ready-to-book accounting ledger.",
+const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
+  en: {
+    privacyBadge: "100% Browser-Local · DSGVO / GDPR Compliant · 0 Bytes Uploaded",
+    noLoginHint: "No Login Required for Preview",
+    tabSingle: "Single Invoice Viewer & Audit",
+    tabBatch: "Batch Aggregator (10–100 XML → Excel / DATEV / FEC / ZIP)",
+    dropTitle: "Drop XML, .P7M, or ZUGFeRD / Factur-X PDF files here",
+    dropSubtitle: "Supports XRechnung, ZUGFeRD (incl. FlateDecode), Factur-X, Italy FatturaPA (.p7m/.xml), Poland KSeF FA(3) & Belgium Peppol BIS 3.0",
+    btnSelectFiles: "Select Invoice Files",
+    btnLoadSample: "Load Sample File",
+    btnLoadBatchSample: "Try 10-Invoice Batch",
+    btnDraftPdf: "Free Draft PDF",
+    btnCleanPdf: "Clean A4 PDF (1 Credit)",
+    btnDownloadXml: "Download Extracted .XML",
+    btnInspectXml: "Inspect Raw XML",
+    btnHideXml: "Hide Raw XML",
+    btnClear: "Clear",
+    btnBatchExcel: "Export Excel Ledger (.xls)",
+    btnBatchCsv: "Export CSV (.csv)",
+    btnBatchDatev: "German DATEV EXTF (.csv)",
+    btnBatchFec: "French FEC 18-Col (.txt)",
+    btnBatchZip: "All Clean PDFs (.zip)",
+    emptyHint: "Drop 1 file for instant human-readable preview, or drag 10–100 supplier invoices to aggregate a ready-to-book accounting ledger.",
+    invoiceWord: "Invoice",
+    issueLabel: "Issue",
+    dueLabel: "Due",
+    sellerLabel: "Seller / Supplier",
+    buyerLabel: "Buyer / Recipient",
+    vatLabel: "VAT / Tax ID",
+    colDesc: "Description",
+    colQty: "Qty",
+    colUnit: "Unit Price",
+    colVat: "VAT %",
+    colNet: "Line Net",
+    netSubtotal: "Net Subtotal",
+    vatTotal: "VAT / Tax Total",
+    totalPayable: "Total Payable",
+    giroTitle: "Scan to Pay (EPC GiroCode SEPA QR)",
+    giroSub: "Open your banking app & scan to pre-fill IBAN, amount, and reference.",
+    copiedLabel: "Copied",
+    copyIban: "Copy IBAN",
+    copyInvNo: "Copy #",
+    copyAmount: "Copy Total",
+    kpiCount: "Invoices Parsed",
+    kpiNet: "Aggregated Net",
+    kpiVat: "Aggregated VAT",
+    kpiGross: "Aggregated Gross",
+    batchBarTitle: "One-Click Batch Accounting & PDF ZIP Export",
+    avgScoreLabel: "Avg Compliance",
+    colDate: "Date",
+    colInvNo: "Invoice #",
+    colVendor: "Vendor",
+    colAction: "Action",
+    btnInspectRow: "Inspect",
+    ctaGetPack: "Get One-Time Credit Pack ($9)",
+  },
+  de: {
+    privacyBadge: "100 % lokal im Browser · DSGVO-konform · 0 Bytes Server-Upload",
+    noLoginHint: "Ohne Anmeldung nutzbar",
+    tabSingle: "Einzelne E-Rechnung anzeigen & prüfen",
+    tabBatch: "Stapel-Export (10–100 XML → DATEV / Excel / ZIP)",
+    dropTitle: "XRechnung XML, ZUGFeRD PDF oder .P7M hier ablegen",
+    dropSubtitle: "Erkennt XRechnung 3.0 (CII & UBL), komprimierte ZUGFeRD 2.3 PDF/A-3 (FlateDecode), Factur-X, Peppol, FatturaPA & KSeF.",
+    btnSelectFiles: "Dateien auswählen",
+    btnLoadSample: "Beispiel-Rechnung laden",
+    btnLoadBatchSample: "10er-Monatsstapel testen",
+    btnDraftPdf: "Entwurf-PDF kostenlos",
+    btnCleanPdf: "Sauberes A4-PDF (1 Credit)",
+    btnDownloadXml: "Original-.XML laden",
+    btnInspectXml: "Roh-XML anzeigen",
+    btnHideXml: "Roh-XML ausblenden",
+    btnClear: "Leeren",
+    btnBatchExcel: "Excel-Journal (.xls)",
+    btnBatchCsv: "CSV exportieren (.csv)",
+    btnBatchDatev: "DATEV EXTF Buchungsstapel",
+    btnBatchFec: "Französisches FEC (.txt)",
+    btnBatchZip: "Alle A4-PDFs als ZIP",
+    emptyHint: "Ziehen Sie 1 Beleg für die Sofortprüfung oder 10–100 Lieferantenrechnungen für Ihren DATEV-/Excel-Monatsabschluss hinein.",
+    invoiceWord: "Rechnung",
+    issueLabel: "Datum",
+    dueLabel: "Fällig",
+    sellerLabel: "Verkäufer / Aussteller",
+    buyerLabel: "Käufer / Empfänger",
+    vatLabel: "USt-IdNr. / Steuernr.",
+    colDesc: "Leistungsbeschreibung",
+    colQty: "Menge",
+    colUnit: "Einzelpreis",
+    colVat: "MwSt. %",
+    colNet: "Netto",
+    netSubtotal: "Nettobetrag",
+    vatTotal: "Umsatzsteuer",
+    totalPayable: "Bruttobetrag",
+    giroTitle: "GiroCode SEPA-QR zum Bezahlen",
+    giroSub: "Mit der Banking-App scannen — IBAN, Betrag & Verwendungszweck werden vorausgefüllt.",
+    copiedLabel: "Kopiert",
+    copyIban: "IBAN kopieren",
+    copyInvNo: "Nr. kopieren",
+    copyAmount: "Betrag kopieren",
+    kpiCount: "Geprüfte Belege",
+    kpiNet: "Summe Netto",
+    kpiVat: "Summe MwSt.",
+    kpiGross: "Summe Brutto",
+    batchBarTitle: "1-Klick Buchhaltungs- & PDF-ZIP-Stapel-Export",
+    avgScoreLabel: "Ø Konformität",
+    colDate: "Datum",
+    colInvNo: "Rechnungsnr.",
+    colVendor: "Lieferant",
+    colAction: "Aktion",
+    btnInspectRow: "Prüfen",
+    ctaGetPack: "Einmal-Credit-Paket sichern (ab $9)",
+  },
+  fr: {
+    privacyBadge: "100 % local dans le navigateur · Conforme RGPD · 0 octet envoyé",
+    noLoginHint: "Sans inscription pour l'aperçu",
+    tabSingle: "Lecteur Factur-X individuel & Audit",
+    tabBatch: "Lot Comptable (10–100 XML → FEC / Excel / ZIP)",
+    dropTitle: "Déposez vos fichiers Factur-X (.xml / .pdf) ou XML ici",
+    dropSubtitle: "Lit Factur-X (y compris PDF/A-3 compressé FlateDecode), ZUGFeRD, XRechnung, Peppol BIS 3.0, FatturaPA (.p7m) et KSeF.",
+    btnSelectFiles: "Choisir des fichiers",
+    btnLoadSample: "Charger un exemple",
+    btnLoadBatchSample: "Tester un lot de 10 factures",
+    btnDraftPdf: "Brouillon PDF gratuit",
+    btnCleanPdf: "PDF A4 propre (1 crédit)",
+    btnDownloadXml: "Télécharger le .XML",
+    btnInspectXml: "Voir le XML brut",
+    btnHideXml: "Masquer le XML",
+    btnClear: "Effacer",
+    btnBatchExcel: "Journal Excel (.xls)",
+    btnBatchCsv: "Exporter CSV (.csv)",
+    btnBatchDatev: "DATEV EXTF (.csv)",
+    btnBatchFec: "Export FEC 18 colonnes (.txt)",
+    btnBatchZip: "Tous les PDF renommés (.zip)",
+    emptyHint: "Déposez 1 facture pour un contrôle immédiat ou 10–100 factures fournisseurs pour générer votre FEC et tableau Excel.",
+    invoiceWord: "Facture",
+    issueLabel: "Émission",
+    dueLabel: "Échéance",
+    sellerLabel: "Vendeur / Fournisseur",
+    buyerLabel: "Acheteur / Client",
+    vatLabel: "N° TVA / SIREN",
+    colDesc: "Désignation",
+    colQty: "Qté",
+    colUnit: "Prix unit.",
+    colVat: "TVA %",
+    colNet: "Montant HT",
+    netSubtotal: "Total HT",
+    vatTotal: "Total TVA",
+    totalPayable: "Net à payer TTC",
+    giroTitle: "QR SEPA GiroCode (Virement instantané)",
+    giroSub: "Scannez avec votre appli bancaire pour pré-remplir l'IBAN et le montant.",
+    copiedLabel: "Copié",
+    copyIban: "Copier IBAN",
+    copyInvNo: "Copier N°",
+    copyAmount: "Copier TTC",
+    kpiCount: "Factures analysées",
+    kpiNet: "Total HT du lot",
+    kpiVat: "Total TVA du lot",
+    kpiGross: "Total TTC du lot",
+    batchBarTitle: "Export Comptable FEC / Excel & Archive PDF ZIP",
+    avgScoreLabel: "Score conformité",
+    colDate: "Date",
+    colInvNo: "N° Facture",
+    colVendor: "Fournisseur",
+    colAction: "Action",
+    btnInspectRow: "Ouvrir",
+    ctaGetPack: "Obtenir un pack unique ($9)",
+  },
+  it: {
+    privacyBadge: "Decodifica .P7M / XML 100 % locale · Privacy GDPR · 0 byte inviati",
+    noLoginHint: "Nessun account per l'anteprima",
+    tabSingle: "Apri singola Fattura .P7M / XML",
+    tabBatch: "Lotto Massivo (10–100 file → Excel / CSV / PDF ZIP)",
+    dropTitle: "Trascina qui i file .xml.p7m, FatturaPA .xml o PDF/A-3",
+    dropSubtitle: "Rimuove la firma CAdES (.p7m) localmente e legge FatturaPA SDI, XRechnung, ZUGFeRD, Factur-X, Peppol e KSeF.",
+    btnSelectFiles: "Seleziona file .P7M / .XML",
+    btnLoadSample: "Carica esempio FatturaPA",
+    btnLoadBatchSample: "Prova lotto da 10 fatture",
+    btnDraftPdf: "Bozza PDF gratuita",
+    btnCleanPdf: "PDF A4 pulito (1 credito)",
+    btnDownloadXml: "Scarica .XML estratto",
+    btnInspectXml: "Ispeziona XML",
+    btnHideXml: "Nascondi XML",
+    btnClear: "Pulisci",
+    btnBatchExcel: "Esporta registro Excel (.xls)",
+    btnBatchCsv: "Esporta CSV (.csv)",
+    btnBatchDatev: "DATEV EXTF (.csv)",
+    btnBatchFec: "FEC Francese (.txt)",
+    btnBatchZip: "Tutti i PDF rinominati (.zip)",
+    emptyHint: "Trascina 1 file per la lettura immediata o 10–100 fatture fornitori per creare il registro IVA in Excel e lo ZIP di PDF.",
+    invoiceWord: "Fattura",
+    issueLabel: "Data",
+    dueLabel: "Scadenza",
+    sellerLabel: "Cedente / Fornitore",
+    buyerLabel: "Cessionario / Cliente",
+    vatLabel: "Partita IVA / CF",
+    colDesc: "Descrizione",
+    colQty: "Q.tà",
+    colUnit: "Prezzo unit.",
+    colVat: "IVA %",
+    colNet: "Imponibile",
+    netSubtotal: "Totale Imponibile",
+    vatTotal: "Totale IVA",
+    totalPayable: "Totale Documento",
+    giroTitle: "QR SEPA EPC per Bonifico Rapido",
+    giroSub: "Inquadra con l'app della banca per precompilare IBAN, importo e causale.",
+    copiedLabel: "Copiato",
+    copyIban: "Copia IBAN",
+    copyInvNo: "Copia N°",
+    copyAmount: "Copia Totale",
+    kpiCount: "Fatture lette",
+    kpiNet: "Imponibile totale",
+    kpiVat: "IVA totale",
+    kpiGross: "Totale lordo",
+    batchBarTitle: "Esportazione Massiva Excel, CSV & Pacchetto PDF ZIP",
+    avgScoreLabel: "Conformità media",
+    colDate: "Data",
+    colInvNo: "N° Fattura",
+    colVendor: "Fornitore",
+    colAction: "Azione",
+    btnInspectRow: "Apri",
+    ctaGetPack: "Acquista crediti una tantum ($9)",
+  },
+  pl: {
+    privacyBadge: "100 % lokalnie w przeglądarce · Zgodność z RODO · 0 bajtów wysłanych",
+    noLoginHint: "Podgląd bez logowania",
+    tabSingle: "Podgląd pojedynczej faktury KSeF",
+    tabBatch: "Paczka KSeF (10–100 XML → Excel / CSV / PDF ZIP)",
+    dropTitle: "Upuść pliki KSeF XML (FA(2)/FA(3)) lub unijne XML tutaj",
+    dropSubtitle: "Odczytuje polskie KSeF FA(2)/FA(3) z kontrolą NIP oraz XRechnung, ZUGFeRD, Factur-X, Peppol i FatturaPA (.p7m).",
+    btnSelectFiles: "Wybierz pliki XML",
+    btnLoadSample: "Wczytaj przykład KSeF FA(3)",
+    btnLoadBatchSample: "Przetestuj paczkę 10 faktur",
+    btnDraftPdf: "Darmowy szkic PDF",
+    btnCleanPdf: "Czysty PDF A4 (1 kredyt)",
+    btnDownloadXml: "Pobierz źródłowy .XML",
+    btnInspectXml: "Podgląd kodu XML",
+    btnHideXml: "Ukryj kod XML",
+    btnClear: "Wyczyść",
+    btnBatchExcel: "Eksport zestawienia Excel (.xls)",
+    btnBatchCsv: "Eksport CSV (.csv)",
+    btnBatchDatev: "DATEV EXTF (.csv)",
+    btnBatchFec: "Francuski FEC (.txt)",
+    btnBatchZip: "Wszystkie PDF w ZIP",
+    emptyHint: "Upuść 1 plik XML, aby natychmiast zobaczyć fakturę A4, lub 10–100 faktur, aby wygenerować zestawienie Excel i paczkę PDF ZIP.",
+    invoiceWord: "Faktura",
+    issueLabel: "Wystawiono",
+    dueLabel: "Termin",
+    sellerLabel: "Sprzedawca (Podmiot1)",
+    buyerLabel: "Nabywca (Podmiot2)",
+    vatLabel: "NIP / VAT",
+    colDesc: "Nazwa towaru / usługi",
+    colQty: "Ilość",
+    colUnit: "Cena jedn.",
+    colVat: "VAT %",
+    colNet: "Wartość netto",
+    netSubtotal: "Razem netto",
+    vatTotal: "Razem VAT",
+    totalPayable: "Do zapłaty brutto",
+    giroTitle: "Kod QR SEPA (Przelew EUR)",
+    giroSub: "Zeskanuj aplikacją bankową, aby automatycznie uzupełnić IBAN i kwotę.",
+    copiedLabel: "Skopiowano",
+    copyIban: "Kopiuj konto",
+    copyInvNo: "Kopiuj nr",
+    copyAmount: "Kopiuj kwotę",
+    kpiCount: "Wczytane faktury",
+    kpiNet: "Suma netto",
+    kpiVat: "Suma VAT",
+    kpiGross: "Suma brutto",
+    batchBarTitle: "Zbiorczy eksport Excel, CSV i paczki nazwanych PDF (ZIP)",
+    avgScoreLabel: "Śr. zgodność",
+    colDate: "Data",
+    colInvNo: "Nr faktury",
+    colVendor: "Sprzedawca",
+    colAction: "Akcja",
+    btnInspectRow: "Podgląd",
+    ctaGetPack: "Kup jednorazowy pakiet ($9)",
+  },
+  nl: {
+    privacyBadge: "100 % lokaal in uw browser · AVG / GDPR-veilig · 0 bytes geüpload",
+    noLoginHint: "Geen account nodig voor weergave",
+    tabSingle: "Enkele Peppol XML bekijken & controleren",
+    tabBatch: "Batch Overzicht (10–100 XML → Excel / CSV / PDF ZIP)",
+    dropTitle: "Sleep uw Peppol UBL .xml of Europese e-facturen hierheen",
+    dropSubtitle: "Ondersteunt Peppol BIS 3.0 (BE/NL UBL 2.1), XRechnung, ZUGFeRD (FlateDecode), Factur-X, FatturaPA (.p7m) en KSeF.",
+    btnSelectFiles: "Kies XML-bestanden",
+    btnLoadSample: "Laad Peppol-voorbeeld",
+    btnLoadBatchSample: "Test batch van 10 facturen",
+    btnDraftPdf: "Gratis concept-PDF",
+    btnCleanPdf: "Nette A4-PDF (1 credit)",
+    btnDownloadXml: "Download .XML-bestand",
+    btnInspectXml: "Ruwe XML bekijken",
+    btnHideXml: "XML verbergen",
+    btnClear: "Wissen",
+    btnBatchExcel: "Exporteer Excel-overzicht (.xls)",
+    btnBatchCsv: "Exporteer CSV (.csv)",
+    btnBatchDatev: "Duitse DATEV EXTF (.csv)",
+    btnBatchFec: "Franse FEC (.txt)",
+    btnBatchZip: "Alle A4-PDF's als ZIP",
+    emptyHint: "Sleep 1 factuur voor directe A4-weergave of 10–100 aankoopfacturen om een volledig Excel-overzicht en PDF-ZIP te maken.",
+    invoiceWord: "Factuur",
+    issueLabel: "Datum",
+    dueLabel: "Vervaldatum",
+    sellerLabel: "Leverancier",
+    buyerLabel: "Klant / Ontvanger",
+    vatLabel: "BTW-nummer",
+    colDesc: "Omschrijving",
+    colQty: "Aantal",
+    colUnit: "Eenheidsprijs",
+    colVat: "BTW %",
+    colNet: "Netto",
+    netSubtotal: "Subtotaal excl. BTW",
+    vatTotal: "Totaal BTW",
+    totalPayable: "Totaal te betalen",
+    giroTitle: "SEPA QR-code (Direct betalen)",
+    giroSub: "Scan met uw bankapp om IBAN, bedrag en mededeling direct over te nemen.",
+    copiedLabel: "Gekopieerd",
+    copyIban: "Kopieer IBAN",
+    copyInvNo: "Kopieer nr.",
+    copyAmount: "Kopieer bedrag",
+    kpiCount: "Facturen gelezen",
+    kpiNet: "Totaal netto",
+    kpiVat: "Totaal BTW",
+    kpiGross: "Totaal bruto",
+    batchBarTitle: "1-Klik Batch Boekhouding & PDF-ZIP Export",
+    avgScoreLabel: "Gem. conformiteit",
+    colDate: "Datum",
+    colInvNo: "Factuurnr.",
+    colVendor: "Leverancier",
+    colAction: "Actie",
+    btnInspectRow: "Bekijk",
+    ctaGetPack: "Koop eenmalige credits ($9)",
+  },
 };
 
 interface Props {
+  locale?: ViewerLocaleCode;
   defaultFormat: EuInvoiceFormat;
   defaultTab?: "single" | "batch";
   pageSlug: string;
@@ -95,12 +455,13 @@ function safeFileSegment(s: string): string {
 }
 
 export function EuInvoiceViewerWorkbench({
+  locale = "en",
   defaultFormat,
   defaultTab = "single",
   pageSlug,
   labels,
 }: Props) {
-  const ui = { ...DEFAULT_UI, ...(labels || {}) };
+  const ui = { ...LOCALE_UI[locale], ...(labels || {}) };
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<"single" | "batch">(defaultTab);
   const [invoices, setInvoices] = useState<ParsedEuInvoice[]>([]);
@@ -108,12 +469,33 @@ export function EuInvoiceViewerWorkbench({
   const [showRawXml, setShowRawXml] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err" | "paywall"; text: string } | null>(null);
 
   const selectedInvoice = useMemo(
     () => invoices.find((x) => x.id === selectedId) || invoices[0] || null,
     [invoices, selectedId]
   );
+
+  const giroSvg = useMemo(() => {
+    if (!selectedInvoice) return null;
+    if (selectedInvoice.currency !== "EUR" || selectedInvoice.grossTotal <= 0) return null;
+    if (!selectedInvoice.iban || !verifyIbanMod97(selectedInvoice.iban)) return null;
+    try {
+      return renderGiroCodeSvg(
+        {
+          beneficiaryName: selectedInvoice.sellerName,
+          iban: selectedInvoice.iban,
+          bic: selectedInvoice.bic,
+          amountEur: selectedInvoice.grossTotal,
+          remittanceText: selectedInvoice.paymentReference || selectedInvoice.invoiceNumber,
+        },
+        124
+      ).svg;
+    } catch {
+      return null;
+    }
+  }, [selectedInvoice]);
 
   const batchSummary = useMemo(() => {
     const net = invoices.reduce((s, i) => s + i.netTotal, 0);
@@ -126,11 +508,22 @@ export function EuInvoiceViewerWorkbench({
     return { net, tax, gross, currency: currencies.length === 1 ? currencies[0] : "MIXED", avgScore };
   }, [invoices]);
 
+  const copyText = useCallback(async (key: string, value: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1600);
+    } catch {
+      // ignore clipboard denial
+    }
+  }, []);
+
   const handleFiles = useCallback(async (fileList: FileList | File[]) => {
     const arr = Array.from(fileList);
     if (arr.length === 0) return;
     setStatusMsg(null);
-    setBusyMsg(`Parsing ${arr.length} file${arr.length > 1 ? "s" : ""} locally in your browser...`);
+    setBusyMsg(`Parsing ${arr.length} file(s) locally...`);
     const parsed: ParsedEuInvoice[] = [];
     const errors: string[] = [];
 
@@ -145,18 +538,15 @@ export function EuInvoiceViewerWorkbench({
 
     setBusyMsg(null);
     if (parsed.length > 0) {
-      setInvoices((prev) => {
-        const next = [...parsed, ...prev];
-        return next;
-      });
+      setInvoices((prev) => [...parsed, ...prev]);
       setSelectedId(parsed[0].id);
       if (parsed.length > 1) setActiveTab("batch");
       setStatusMsg({
         kind: errors.length ? "err" : "ok",
         text:
           errors.length > 0
-            ? `Parsed ${parsed.length} invoice(s) locally. ${errors.length} skipped: ${errors[0]}`
-            : `Parsed ${parsed.length} invoice${parsed.length > 1 ? "s" : ""} 100% locally — 0 bytes uploaded.`,
+            ? `${parsed.length} OK · ${errors.length} skipped: ${errors[0]}`
+            : `✓ ${parsed.length} file(s) parsed 100% locally (0 bytes uploaded).`,
       });
     } else if (errors.length > 0) {
       setStatusMsg({ kind: "err", text: errors[0] });
@@ -172,7 +562,7 @@ export function EuInvoiceViewerWorkbench({
     setInvoices([parsed]);
     setSelectedId(parsed.id);
     setActiveTab("single");
-    setStatusMsg({ kind: "ok", text: `Loaded built-in ${parsed.formatLabel} sample locally.` });
+    setStatusMsg({ kind: "ok", text: `✓ ${parsed.formatLabel} (#${parsed.invoiceNumber}) — 0 bytes uploaded.` });
   }, [defaultFormat]);
 
   const loadBatchSample = useCallback(() => {
@@ -198,10 +588,7 @@ export function EuInvoiceViewerWorkbench({
     setInvoices(batch);
     setSelectedId(batch[0].id);
     setActiveTab("batch");
-    setStatusMsg({
-      kind: "ok",
-      text: "Loaded 10 realistic European e-invoices locally. Preview the ledger or export Excel / DATEV / FEC / PDF ZIP.",
-    });
+    setStatusMsg({ kind: "ok", text: `✓ 10 sample invoices parsed locally — ready for Excel / DATEV / FEC / ZIP.` });
   }, [defaultFormat]);
 
   const consumeCredits = async (amount: number, reason: string): Promise<boolean> => {
@@ -221,7 +608,7 @@ export function EuInvoiceViewerWorkbench({
       if (res.status === 402 || !res.ok || !data.ok) {
         setStatusMsg({
           kind: "paywall",
-          text: data.error || `This export needs ${amount} credit(s). Grab a one-time credit pack (never expires) to unlock instant batch & clean PDF exports.`,
+          text: data.error || `Needs ${amount} credit(s). Purchase a permanent one-time credit pack to continue.`,
         });
         return false;
       }
@@ -248,22 +635,26 @@ export function EuInvoiceViewerWorkbench({
         return;
       }
     }
-    setBusyMsg("Rendering A4 PDF locally in your browser...");
+    setBusyMsg("Generating A4 PDF locally...");
     try {
       const payload = parsedInvoiceToDocumentPayload(selectedInvoice);
       const { pdfBytes } = await buildCompliancePdf(payload, { watermarked: !clean });
       const blob = new Blob([pdfBytes.slice().buffer], { type: "application/pdf" });
       const fname = `${selectedInvoice.issueDate}_${safeFileSegment(selectedInvoice.sellerName)}_${safeFileSegment(selectedInvoice.invoiceNumber)}${clean ? "" : "_draft"}.pdf`;
       triggerDownload(blob, fname);
-      setStatusMsg({
-        kind: "ok",
-        text: clean ? `Downloaded clean A4 PDF: ${fname}` : `Downloaded free watermarked draft PDF: ${fname}`,
-      });
+      setStatusMsg({ kind: "ok", text: `✓ ${fname}` });
     } catch {
       setStatusMsg({ kind: "err", text: "Local PDF generation failed." });
     } finally {
       setBusyMsg(null);
     }
+  };
+
+  const handleDownloadExtractedXml = () => {
+    if (!selectedInvoice) return;
+    const fname = `${selectedInvoice.issueDate}_${safeFileSegment(selectedInvoice.invoiceNumber)}.xml`;
+    triggerDownload(new Blob([selectedInvoice.rawXml], { type: "application/xml;charset=utf-8" }), fname);
+    setStatusMsg({ kind: "ok", text: `✓ Extracted XML saved locally: ${fname}` });
   };
 
   const batchCreditCost = invoices.length > 25 ? 4 : 2;
@@ -281,34 +672,26 @@ export function EuInvoiceViewerWorkbench({
     try {
       const stamp = new Date().toISOString().slice(0, 10);
       if (kind === "excel") {
-        const xml = buildBatchExcelXml(invoices);
-        triggerDownload(new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8" }), `doccraftly-ledger-${stamp}.xls`);
+        triggerDownload(new Blob([buildBatchExcelXml(invoices)], { type: "application/vnd.ms-excel;charset=utf-8" }), `doccraftly-ledger-${stamp}.xls`);
       } else if (kind === "csv") {
-        const csv = buildBatchCsv(invoices);
-        triggerDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `doccraftly-ledger-${stamp}.csv`);
+        triggerDownload(new Blob([buildBatchCsv(invoices)], { type: "text/csv;charset=utf-8" }), `doccraftly-ledger-${stamp}.csv`);
       } else if (kind === "datev") {
-        const csv = buildDatevExtfCsv(invoices);
-        triggerDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `EXTF_Buchungsstapel_${stamp}.csv`);
+        triggerDownload(new Blob([buildDatevExtfCsv(invoices)], { type: "text/csv;charset=utf-8" }), `EXTF_Buchungsstapel_${stamp}.csv`);
       } else if (kind === "fec") {
-        const txt = buildFrenchFecTxt(invoices);
-        triggerDownload(new Blob([txt], { type: "text/plain;charset=utf-8" }), `FEC_DocCraftly_${stamp}.txt`);
+        triggerDownload(new Blob([buildFrenchFecTxt(invoices)], { type: "text/plain;charset=utf-8" }), `FEC_DocCraftly_${stamp}.txt`);
       } else if (kind === "zip") {
         setBusyMsg(`Building ${invoices.length} clean renamed A4 PDFs locally...`);
         const files: Array<{ name: string; bytes: Uint8Array }> = [];
         for (let i = 0; i < invoices.length; i++) {
           const inv = invoices[i];
-          const payload = parsedInvoiceToDocumentPayload(inv);
-          const { pdfBytes } = await buildCompliancePdf(payload, { watermarked: false });
+          const { pdfBytes } = await buildCompliancePdf(parsedInvoiceToDocumentPayload(inv), { watermarked: false });
           const name = `${String(i + 1).padStart(2, "0")}_${inv.issueDate}_${safeFileSegment(inv.sellerName)}_${safeFileSegment(inv.invoiceNumber)}.pdf`;
           files.push({ name, bytes: pdfBytes });
         }
         const zipBytes = buildZipArchive(files);
         triggerDownload(new Blob([zipBytes.slice().buffer], { type: "application/zip" }), `doccraftly-invoices-${stamp}.zip`);
       }
-      setStatusMsg({
-        kind: "ok",
-        text: `Exported ${invoices.length} invoice(s) locally (${kind.toUpperCase()}). Zero invoice data was uploaded.`,
-      });
+      setStatusMsg({ kind: "ok", text: `✓ Exported ${invoices.length} invoice(s) locally (${kind.toUpperCase()}).` });
     } catch {
       setStatusMsg({ kind: "err", text: "Batch export encountered an error in the browser." });
     } finally {
@@ -338,7 +721,7 @@ export function EuInvoiceViewerWorkbench({
           <span>{ui.privacyBadge}</span>
         </div>
         <span style={{ fontSize: 12, fontWeight: 600, color: "#047857" }}>
-          <span>No Login Required for Preview</span>
+          <span>{ui.noLoginHint}</span>
         </span>
       </div>
 
@@ -462,7 +845,7 @@ export function EuInvoiceViewerWorkbench({
         <div style={{ fontSize: 16.5, fontWeight: 800, color: "#0f172a", marginBottom: 6 }}>
           <span>{ui.dropTitle}</span>
         </div>
-        <p style={{ margin: "0 auto 16px", maxWidth: 640, fontSize: 13.5, color: "#475569", lineHeight: 1.5 }}>
+        <p style={{ margin: "0 auto 16px", maxWidth: 660, fontSize: 13.5, color: "#475569", lineHeight: 1.5 }}>
           {ui.dropSubtitle}
         </p>
 
@@ -572,13 +955,12 @@ export function EuInvoiceViewerWorkbench({
                 alignItems: "center",
               }}
             >
-              <span>Get One-Time Credit Pack ($9)</span>
+              <span>{ui.ctaGetPack}</span>
             </Link>
           )}
         </div>
       )}
 
-      {/* Empty Hint */}
       {invoices.length === 0 && (
         <p style={{ margin: "14px 0 0", textAlign: "center", fontSize: 13, color: "#64748b" }}>
           {ui.emptyHint}
@@ -588,7 +970,6 @@ export function EuInvoiceViewerWorkbench({
       {/* SINGLE INVOICE VIEWER PANEL */}
       {invoices.length > 0 && activeTab === "single" && selectedInvoice && (
         <div style={{ marginTop: 20, display: "grid", gap: 18 }}>
-          {/* File switcher pills when multiple files loaded */}
           {invoices.length > 1 && (
             <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4 }}>
               {invoices.map((inv) => (
@@ -616,25 +997,12 @@ export function EuInvoiceViewerWorkbench({
           )}
 
           {/* Action Bar */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button
                 type="button"
                 onClick={() => void handleSinglePdf(true)}
-                style={{
-                  minHeight: 44,
-                  padding: "0 16px",
-                  borderRadius: 10,
-                  border: "none",
-                  background: "#0f766e",
-                  color: "#ffffff",
-                  fontWeight: 700,
-                  fontSize: 13.5,
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                }}
+                style={{ minHeight: 44, padding: "0 16px", borderRadius: 10, border: "none", background: "#0f766e", color: "#ffffff", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
               >
                 <Download size={16} aria-hidden="true" />
                 <span>{ui.btnCleanPdf}</span>
@@ -642,44 +1010,26 @@ export function EuInvoiceViewerWorkbench({
               <button
                 type="button"
                 onClick={() => void handleSinglePdf(false)}
-                style={{
-                  minHeight: 44,
-                  padding: "0 14px",
-                  borderRadius: 10,
-                  border: "1px solid #cbd5e1",
-                  background: "#ffffff",
-                  color: "#0f172a",
-                  fontWeight: 700,
-                  fontSize: 13.5,
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
+                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#ffffff", color: "#0f172a", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
               >
                 <FileText size={15} aria-hidden="true" />
                 <span>{ui.btnDraftPdf}</span>
               </button>
               <button
                 type="button"
+                onClick={handleDownloadExtractedXml}
+                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid #93c5fd", background: "#eff6ff", color: "#1e40af", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <FileCode2 size={15} aria-hidden="true" />
+                <span>{ui.btnDownloadXml}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowRawXml((v) => !v)}
-                style={{
-                  minHeight: 44,
-                  padding: "0 14px",
-                  borderRadius: 10,
-                  border: "1px solid #cbd5e1",
-                  background: "#f8fafc",
-                  color: "#334155",
-                  fontWeight: 700,
-                  fontSize: 13.5,
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
+                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#f8fafc", color: "#334155", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
               >
                 <Code2 size={15} aria-hidden="true" />
-                <span>{showRawXml ? "Hide Raw XML" : "Inspect Raw XML"}</span>
+                <span>{showRawXml ? ui.btnHideXml : ui.btnInspectXml}</span>
               </button>
             </div>
 
@@ -690,23 +1040,10 @@ export function EuInvoiceViewerWorkbench({
                 setSelectedId(null);
                 setStatusMsg(null);
               }}
-              style={{
-                minHeight: 40,
-                padding: "0 12px",
-                borderRadius: 8,
-                border: "1px solid #e2e8f0",
-                background: "#fff",
-                color: "#64748b",
-                fontWeight: 600,
-                fontSize: 12.5,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-              }}
+              style={{ minHeight: 40, padding: "0 12px", borderRadius: 8, border: "1px solid #e2e8f0", background: "#fff", color: "#64748b", fontWeight: 600, fontSize: 12.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
             >
               <Trash2 size={14} aria-hidden="true" />
-              <span>Clear</span>
+              <span>{ui.btnClear}</span>
             </button>
           </div>
 
@@ -715,15 +1052,15 @@ export function EuInvoiceViewerWorkbench({
             <div style={{ background: "#0f172a", color: "#f8fafc", padding: "14px 18px", display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10 }}>
               <div>
                 <div style={{ fontSize: 11.5, textTransform: "uppercase", letterSpacing: "0.06em", color: "#38bdf8", fontWeight: 700 }}>
-                  {selectedInvoice.formatLabel}
+                  {selectedInvoice.formatLabel} · {selectedInvoice.complianceScore}%
                 </div>
                 <div style={{ fontSize: 19, fontWeight: 800, marginTop: 2 }}>
-                  Invoice #{selectedInvoice.invoiceNumber}
+                  {ui.invoiceWord} #{selectedInvoice.invoiceNumber}
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontSize: 12, color: "#cbd5e1" }}>
-                  Issue: <strong>{selectedInvoice.issueDate}</strong> · Due: <strong>{selectedInvoice.dueDate}</strong>
+                  {ui.issueLabel}: <strong>{selectedInvoice.issueDate}</strong> · {ui.dueLabel}: <strong>{selectedInvoice.dueDate}</strong>
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 800, color: "#34d399", marginTop: 2 }} translate="no" className="notranslate">
                   {selectedInvoice.grossTotal.toFixed(2)} {selectedInvoice.currency}
@@ -731,25 +1068,65 @@ export function EuInvoiceViewerWorkbench({
               </div>
             </div>
 
+            {/* 1-Click Quick Copy Strip */}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "10px 18px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+              <button
+                type="button"
+                onClick={() => void copyText("inv", selectedInvoice.invoiceNumber)}
+                style={{ minHeight: 34, padding: "0 10px", borderRadius: 7, border: "1px solid #cbd5e1", background: "#fff", color: "#0f172a", fontSize: 12, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}
+              >
+                {copiedKey === "inv" ? <Check size={13} color="#059669" /> : <Copy size={13} />}
+                <span>{copiedKey === "inv" ? ui.copiedLabel : `${ui.copyInvNo}: ${selectedInvoice.invoiceNumber}`}</span>
+              </button>
+              {selectedInvoice.iban && (
+                <button
+                  type="button"
+                  onClick={() => void copyText("iban", selectedInvoice.iban)}
+                  style={{ minHeight: 34, padding: "0 10px", borderRadius: 7, border: "1px solid #cbd5e1", background: "#fff", color: "#0f172a", fontSize: 12, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}
+                >
+                  {copiedKey === "iban" ? <Check size={13} color="#059669" /> : <Copy size={13} />}
+                  <span>{copiedKey === "iban" ? ui.copiedLabel : `${ui.copyIban}: ${selectedInvoice.iban}`}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void copyText("amt", selectedInvoice.grossTotal.toFixed(2))}
+                style={{ minHeight: 34, padding: "0 10px", borderRadius: 7, border: "1px solid #cbd5e1", background: "#fff", color: "#0f172a", fontSize: 12, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}
+              >
+                {copiedKey === "amt" ? <Check size={13} color="#059669" /> : <Copy size={13} />}
+                <span>{copiedKey === "amt" ? ui.copiedLabel : `${ui.copyAmount}: ${selectedInvoice.grossTotal.toFixed(2)} ${selectedInvoice.currency}`}</span>
+              </button>
+            </div>
+
             <div style={{ padding: 18, display: "grid", gap: 18 }}>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                 <div style={{ padding: 14, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Seller / Supplier</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>{ui.sellerLabel}</div>
                   <div style={{ fontSize: 15, fontWeight: 800, color: "#0f172a", marginTop: 4 }}>{selectedInvoice.sellerName}</div>
                   {selectedInvoice.sellerAddress && <div style={{ fontSize: 13, color: "#475569", marginTop: 3 }}>{selectedInvoice.sellerAddress}</div>}
                   {selectedInvoice.sellerVatId && (
                     <div style={{ fontSize: 12.5, fontWeight: 700, color: "#1d4ed8", marginTop: 6 }} translate="no" className="notranslate">
-                      VAT / Tax ID: {selectedInvoice.sellerVatId}
+                      {ui.vatLabel}: {selectedInvoice.sellerVatId}
                     </div>
                   )}
                 </div>
                 <div style={{ padding: 14, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Buyer / Recipient</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>{ui.buyerLabel}</div>
                   <div style={{ fontSize: 15, fontWeight: 800, color: "#0f172a", marginTop: 4 }}>{selectedInvoice.buyerName}</div>
                   {selectedInvoice.buyerAddress && <div style={{ fontSize: 13, color: "#475569", marginTop: 3 }}>{selectedInvoice.buyerAddress}</div>}
                   {selectedInvoice.buyerVatId && (
                     <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0f766e", marginTop: 6 }} translate="no" className="notranslate">
-                      Buyer VAT: {selectedInvoice.buyerVatId}
+                      {ui.vatLabel}: {selectedInvoice.buyerVatId}
+                    </div>
+                  )}
+                  {selectedInvoice.buyerReference && (
+                    <div style={{ fontSize: 12, color: "#475569", marginTop: 4 }} translate="no" className="notranslate">
+                      BT-10 / Ref: {selectedInvoice.buyerReference}
+                    </div>
+                  )}
+                  {selectedInvoice.codiceDestinatario && (
+                    <div style={{ fontSize: 12, color: "#475569", marginTop: 4 }} translate="no" className="notranslate">
+                      SDI Codice Destinatario: {selectedInvoice.codiceDestinatario}
                     </div>
                   )}
                 </div>
@@ -760,11 +1137,11 @@ export function EuInvoiceViewerWorkbench({
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
                   <thead>
                     <tr style={{ background: "#f1f5f9", color: "#334155", textAlign: "left" }}>
-                      <th style={{ padding: "10px 12px" }}>Description</th>
-                      <th style={{ padding: "10px 12px", textAlign: "right" }}>Qty</th>
-                      <th style={{ padding: "10px 12px", textAlign: "right" }}>Unit Price</th>
-                      <th style={{ padding: "10px 12px", textAlign: "right" }}>VAT %</th>
-                      <th style={{ padding: "10px 12px", textAlign: "right" }}>Line Net</th>
+                      <th style={{ padding: "10px 12px" }}>{ui.colDesc}</th>
+                      <th style={{ padding: "10px 12px", textAlign: "right" }}>{ui.colQty}</th>
+                      <th style={{ padding: "10px 12px", textAlign: "right" }}>{ui.colUnit}</th>
+                      <th style={{ padding: "10px 12px", textAlign: "right" }}>{ui.colVat}</th>
+                      <th style={{ padding: "10px 12px", textAlign: "right" }}>{ui.colNet}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -783,31 +1160,62 @@ export function EuInvoiceViewerWorkbench({
                 </table>
               </div>
 
-              {/* Totals + Payment IBAN */}
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 14, paddingTop: 6 }}>
-                <div style={{ fontSize: 13, color: "#334155" }}>
-                  <div><strong>SEPA IBAN:</strong> <span translate="no" className="notranslate">{selectedInvoice.iban || "Not specified"}</span></div>
-                  {selectedInvoice.bic && <div><strong>BIC:</strong> <span translate="no" className="notranslate">{selectedInvoice.bic}</span></div>}
-                  {selectedInvoice.paymentReference && <div><strong>Reference:</strong> {selectedInvoice.paymentReference}</div>}
+              {/* Totals + Payment IBAN + Live Scannable SEPA GiroCode QR */}
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 16, paddingTop: 6 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
+                  {giroSvg && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 12,
+                        padding: 10,
+                        borderRadius: 12,
+                        border: "1px solid #cbd5e1",
+                        background: "#f8fafc",
+                      }}
+                    >
+                      <div
+                        style={{ width: 96, height: 96, flexShrink: 0, borderRadius: 6, overflow: "hidden", border: "1px solid #e2e8f0", background: "#fff" }}
+                        dangerouslySetInnerHTML={{ __html: giroSvg.replace(/width="124" height="124"/, 'width="96" height="96"') }}
+                      />
+                      <div style={{ maxWidth: 210 }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 800, color: "#0f172a", display: "flex", alignItems: "center", gap: 5 }}>
+                          <QrCode size={14} color="#1d4ed8" aria-hidden="true" />
+                          <span>{ui.giroTitle}</span>
+                        </div>
+                        <p style={{ margin: "4px 0 0", fontSize: 11.5, color: "#475569", lineHeight: 1.45 }}>{ui.giroSub}</p>
+                      </div>
+                    </div>
+                  )}
+                  <div style={{ fontSize: 13, color: "#334155", display: "grid", gap: 4 }}>
+                    <div><strong>IBAN:</strong> <span translate="no" className="notranslate">{selectedInvoice.iban || "—"}</span></div>
+                    {selectedInvoice.bic && <div><strong>BIC:</strong> <span translate="no" className="notranslate">{selectedInvoice.bic}</span></div>}
+                    {selectedInvoice.paymentReference && <div><strong>Ref:</strong> {selectedInvoice.paymentReference}</div>}
+                  </div>
                 </div>
-                <div style={{ minWidth: 230, display: "grid", gap: 6, fontSize: 14 }} translate="no" className="notranslate">
-                  <div style={{ display: "flex", justifyContent: "space-between", color: "#475569" }}>
-                    <span>Net Subtotal</span><strong>{selectedInvoice.netTotal.toFixed(2)} {selectedInvoice.currency}</strong>
+
+                <div style={{ minWidth: 230, display: "grid", gap: 6, fontSize: 14 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 14, color: "#475569" }}>
+                    <span>{ui.netSubtotal}</span>
+                    <strong translate="no" className="notranslate">{selectedInvoice.netTotal.toFixed(2)} {selectedInvoice.currency}</strong>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", color: "#475569" }}>
-                    <span>VAT / Tax Total</span><strong>{selectedInvoice.taxTotal.toFixed(2)} {selectedInvoice.currency}</strong>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 14, color: "#475569" }}>
+                    <span>{ui.vatTotal}</span>
+                    <strong translate="no" className="notranslate">{selectedInvoice.taxTotal.toFixed(2)} {selectedInvoice.currency}</strong>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 8, borderTop: "2px solid #0f172a", fontSize: 16, fontWeight: 800, color: "#0f172a" }}>
-                    <span>Total Payable</span><span>{selectedInvoice.grossTotal.toFixed(2)} {selectedInvoice.currency}</span>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 14, paddingTop: 8, borderTop: "2px solid #0f172a", fontSize: 16, fontWeight: 800, color: "#0f172a" }}>
+                    <span>{ui.totalPayable}</span>
+                    <span translate="no" className="notranslate">{selectedInvoice.grossTotal.toFixed(2)} {selectedInvoice.currency}</span>
                   </div>
                 </div>
               </div>
 
-              {/* Compliance Checks */}
+              {/* Statutory Compliance Audit Cards */}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
                 {selectedInvoice.checks.map((chk) => (
                   <div
-                    key={chk.code}
+                    key={`${chk.code}-${chk.label}`}
                     style={{
                       padding: "10px 12px",
                       borderRadius: 10,
@@ -832,18 +1240,7 @@ export function EuInvoiceViewerWorkbench({
               </div>
 
               {showRawXml && (
-                <pre
-                  style={{
-                    margin: 0,
-                    padding: 14,
-                    borderRadius: 10,
-                    background: "#0f172a",
-                    color: "#e2e8f0",
-                    fontSize: 12,
-                    overflowX: "auto",
-                    maxHeight: 320,
-                  }}
-                >
+                <pre style={{ margin: 0, padding: 14, borderRadius: 10, background: "#0f172a", color: "#e2e8f0", fontSize: 12, overflowX: "auto", maxHeight: 320 }}>
                   {selectedInvoice.rawXml}
                 </pre>
               )}
@@ -855,39 +1252,37 @@ export function EuInvoiceViewerWorkbench({
       {/* BATCH ACCOUNTING AGGREGATOR PANEL */}
       {invoices.length > 0 && activeTab === "batch" && (
         <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
-          {/* Summary KPI Strip */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
             <div style={{ padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-              <div style={{ fontSize: 11.5, color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Invoices Parsed</div>
+              <div style={{ fontSize: 11.5, color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>{ui.kpiCount}</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: "#0f172a", marginTop: 4 }} translate="no" className="notranslate">{invoices.length}</div>
             </div>
             <div style={{ padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-              <div style={{ fontSize: 11.5, color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Aggregated Net</div>
+              <div style={{ fontSize: 11.5, color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>{ui.kpiNet}</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: "#0f172a", marginTop: 4 }} translate="no" className="notranslate">
                 {batchSummary.net.toFixed(2)} {batchSummary.currency}
               </div>
             </div>
             <div style={{ padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-              <div style={{ fontSize: 11.5, color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Aggregated VAT</div>
+              <div style={{ fontSize: 11.5, color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>{ui.kpiVat}</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: "#0f766e", marginTop: 4 }} translate="no" className="notranslate">
                 {batchSummary.tax.toFixed(2)} {batchSummary.currency}
               </div>
             </div>
             <div style={{ padding: 14, borderRadius: 12, background: "#eff6ff", border: "1px solid #bfdbfe" }}>
-              <div style={{ fontSize: 11.5, color: "#1e40af", fontWeight: 700, textTransform: "uppercase" }}>Aggregated Gross</div>
+              <div style={{ fontSize: 11.5, color: "#1e40af", fontWeight: 700, textTransform: "uppercase" }}>{ui.kpiGross}</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: "#1d4ed8", marginTop: 4 }} translate="no" className="notranslate">
                 {batchSummary.gross.toFixed(2)} {batchSummary.currency}
               </div>
             </div>
           </div>
 
-          {/* Batch Export Action Buttons */}
           <div style={{ padding: 16, borderRadius: 14, background: "#0f172a", color: "#f8fafc", display: "grid", gap: 12 }}>
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <strong style={{ fontSize: 14.5 }}>
-                One-Click Batch Accounting &amp; PDF ZIP Export ({batchCreditCost} Credits · Never Expires)
+                {ui.batchBarTitle} ({batchCreditCost} Credits)
               </strong>
-              <span style={{ fontSize: 12.5, color: "#94a3b8" }}>Avg Compliance: {batchSummary.avgScore}%</span>
+              <span style={{ fontSize: 12.5, color: "#94a3b8" }}>{ui.avgScoreLabel}: {batchSummary.avgScore}%</span>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
               <button
@@ -933,19 +1328,18 @@ export function EuInvoiceViewerWorkbench({
             </div>
           </div>
 
-          {/* Aggregated Ledger Preview Table */}
           <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 12 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr style={{ background: "#f8fafc", color: "#334155", textAlign: "left" }}>
-                  <th style={{ padding: "10px 12px" }}>Date</th>
-                  <th style={{ padding: "10px 12px" }}>Invoice #</th>
-                  <th style={{ padding: "10px 12px" }}>Vendor</th>
-                  <th style={{ padding: "10px 12px" }}>VAT / Tax ID</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right" }}>Net</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right" }}>VAT</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right" }}>Gross</th>
-                  <th style={{ padding: "10px 12px" }}>Action</th>
+                  <th style={{ padding: "10px 12px" }}>{ui.colDate}</th>
+                  <th style={{ padding: "10px 12px" }}>{ui.colInvNo}</th>
+                  <th style={{ padding: "10px 12px" }}>{ui.colVendor}</th>
+                  <th style={{ padding: "10px 12px" }}>{ui.vatLabel}</th>
+                  <th style={{ padding: "10px 12px", textAlign: "right" }}>{ui.colNet}</th>
+                  <th style={{ padding: "10px 12px", textAlign: "right" }}>{ui.colVat}</th>
+                  <th style={{ padding: "10px 12px", textAlign: "right" }}>{ui.totalPayable}</th>
+                  <th style={{ padding: "10px 12px" }}>{ui.colAction}</th>
                 </tr>
               </thead>
               <tbody>
@@ -967,19 +1361,9 @@ export function EuInvoiceViewerWorkbench({
                           setSelectedId(inv.id);
                           setActiveTab("single");
                         }}
-                        style={{
-                          minHeight: 34,
-                          padding: "0 10px",
-                          borderRadius: 6,
-                          border: "1px solid #cbd5e1",
-                          background: "#fff",
-                          color: "#1d4ed8",
-                          fontWeight: 700,
-                          fontSize: 12,
-                          cursor: "pointer",
-                        }}
+                        style={{ minHeight: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", color: "#1d4ed8", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
                       >
-                        <span>Inspect</span>
+                        <span>{ui.btnInspectRow}</span>
                       </button>
                     </td>
                   </tr>

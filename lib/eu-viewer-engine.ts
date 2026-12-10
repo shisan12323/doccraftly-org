@@ -44,6 +44,11 @@ export interface ParsedEuInvoice {
   iban: string;
   bic: string;
   paymentReference: string;
+  buyerReference?: string; // BT-10 / Leitweg-ID
+  specUrn?: string; // BT-24 / CustomizationID
+  codiceDestinatario?: string; // Italy SDI 7-char code
+  tipoDocumento?: string; // Italy TD01/TD04
+  peppolEndpointId?: string; // Peppol EndpointID
   netTotal: number;
   taxTotal: number;
   grossTotal: number;
@@ -185,26 +190,164 @@ export function unwrapP7mBytesToXml(bytes: Uint8Array): string {
   return extracted.trim();
 }
 
-/**
- * Pure browser-local extractor for hybrid ZUGFeRD / Factur-X PDF/A-3 files.
- * Locates embedded uncompressed XML invoice streams inside PDF bytes.
- */
-export function extractXmlFromPdfBytes(bytes: Uint8Array): string | null {
-  const latin = new TextDecoder("latin1").decode(bytes);
-  const startTags = ["<rsm:CrossIndustryInvoice", "<CrossIndustryInvoice", "<Invoice", "<ubl:Invoice"];
-  const endTags = ["</rsm:CrossIndustryInvoice>", "</CrossIndustryInvoice>", "</Invoice>", "</ubl:Invoice>"];
-
+function findXmlInText(text: string): string | null {
+  const startTags = [
+    "<rsm:CrossIndustryInvoice",
+    "<CrossIndustryInvoice",
+    "<ubl:Invoice",
+    "<Invoice",
+    "<CreditNote",
+    "<p:FatturaElettronica",
+    "<FatturaElettronica",
+    "<Faktura",
+  ];
+  const endTags = [
+    "</rsm:CrossIndustryInvoice>",
+    "</CrossIndustryInvoice>",
+    "</ubl:Invoice>",
+    "</Invoice>",
+    "</CreditNote>",
+    "</p:FatturaElettronica>",
+    "</FatturaElettronica>",
+    "</Faktura>",
+  ];
   for (let i = 0; i < startTags.length; i++) {
-    const s = latin.indexOf(startTags[i]);
+    const s = text.indexOf(startTags[i]);
     if (s >= 0) {
-      const e = latin.indexOf(endTags[i], s);
+      const e = text.indexOf(endTags[i], s);
       if (e > s) {
-        const xmlSlice = bytes.slice(s, e + endTags[i].length);
-        return new TextDecoder("utf-8", { fatal: false }).decode(xmlSlice).trim();
+        return text.slice(s, e + endTags[i].length).trim();
       }
     }
   }
   return null;
+}
+
+async function inflateStreamBytes(raw: Uint8Array, format: "deflate" | "deflate-raw"): Promise<Uint8Array | null> {
+  if (typeof DecompressionStream === "undefined") return null;
+  try {
+    const ds = new DecompressionStream(format);
+    const writer = ds.writable.getWriter();
+    writer.write(raw.slice());
+    writer.close();
+    const out = await new Response(ds.readable).arrayBuffer();
+    return new Uint8Array(out);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pure browser-local extractor for hybrid ZUGFeRD / Factur-X PDF/A-3 files.
+ * Supports BOTH uncompressed XML streams AND FlateDecode (zlib / deflate) compressed
+ * attachments used by Lexoffice, SevDesk, DATEV, SAP, and FastBill.
+ */
+export async function extractXmlFromPdfBytesAsync(bytes: Uint8Array): Promise<string | null> {
+  // 1) Fast path: uncompressed XML embedded directly in PDF bytes
+  const latin = new TextDecoder("latin1").decode(bytes);
+  const plainXml = findXmlInText(latin);
+  if (plainXml) {
+    return plainXml;
+  }
+
+  // 2) FlateDecode path: scan PDF stream...endstream blocks and inflate with native DecompressionStream
+  const decoderUtf8 = new TextDecoder("utf-8", { fatal: false });
+  let pos = 0;
+  let scanned = 0;
+  while (pos < latin.length && scanned < 80) {
+    const sIdx = latin.indexOf("stream", pos);
+    if (sIdx < 0) break;
+    // Skip "endstream" false match
+    if (sIdx >= 3 && latin.slice(sIdx - 3, sIdx) === "end") {
+      pos = sIdx + 6;
+      continue;
+    }
+    let dataStart = sIdx + 6;
+    if (bytes[dataStart] === 0x0d && bytes[dataStart + 1] === 0x0a) dataStart += 2;
+    else if (bytes[dataStart] === 0x0a || bytes[dataStart] === 0x0d) dataStart += 1;
+
+    const eIdx = latin.indexOf("endstream", dataStart);
+    if (eIdx < 0) break;
+    pos = eIdx + 9;
+    scanned++;
+
+    let dataEnd = eIdx;
+    while (dataEnd > dataStart && (bytes[dataEnd - 1] === 0x0a || bytes[dataEnd - 1] === 0x0d)) {
+      dataEnd--;
+    }
+    const len = dataEnd - dataStart;
+    if (len < 20 || len > 5_000_000) continue;
+
+    const chunk = bytes.slice(dataStart, dataEnd);
+    // Quick check: zlib header (0x78 ...) or attempt raw deflate for small-to-medium streams
+    const looksZlib = chunk[0] === 0x78 && (chunk[1] === 0x01 || chunk[1] === 0x5e || chunk[1] === 0x9c || chunk[1] === 0xda);
+    const inflated = looksZlib
+      ? await inflateStreamBytes(chunk, "deflate")
+      : (await inflateStreamBytes(chunk, "deflate")) || (await inflateStreamBytes(chunk, "deflate-raw"));
+    if (!inflated) continue;
+
+    const text = decoderUtf8.decode(inflated);
+    const hit = findXmlInText(text);
+    if (hit) return hit;
+  }
+
+  return null;
+}
+
+export function extractXmlFromPdfBytes(bytes: Uint8Array): string | null {
+  const latin = new TextDecoder("latin1").decode(bytes);
+  return findXmlInText(latin);
+}
+
+/** ISO 7064 Mod-97-10 IBAN mathematical checksum validator */
+export function verifyIbanMod97(rawIban: string): boolean {
+  const iban = (rawIban || "").replace(/\s+/g, "").toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (let i = 0; i < rearranged.length; i++) {
+    const code = rearranged.charCodeAt(i);
+    const digits = code >= 65 && code <= 90 ? String(code - 55) : rearranged[i];
+    for (let j = 0; j < digits.length; j++) {
+      remainder = (remainder * 10 + Number(digits[j])) % 97;
+    }
+  }
+  return remainder === 1;
+}
+
+/** Polish 10-digit NIP mathematical checksum validator */
+export function verifyPolishNip(raw: string): boolean {
+  const digits = (raw || "").replace(/^PL/i, "").replace(/[^0-9]/g, "");
+  if (digits.length !== 10) return false;
+  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(digits[i]) * w[i];
+  return sum % 11 === Number(digits[9]);
+}
+
+/** Italian 11-digit Partita IVA Luhn checksum validator */
+export function verifyItalianPiva(raw: string): boolean {
+  const digits = (raw || "").replace(/^IT/i, "").replace(/[^0-9]/g, "");
+  if (digits.length !== 11 || /^0+$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = 0; i < 11; i++) {
+    let n = Number(digits[i]);
+    if (i % 2 === 1) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+  }
+  return sum % 10 === 0;
+}
+
+/** Belgian Enterprise/BTW BE0xxxxxxxxx Mod-97 checksum validator */
+export function verifyBelgianVat(raw: string): boolean {
+  const digits = (raw || "").replace(/^BE/i, "").replace(/[^0-9]/g, "");
+  if (digits.length !== 10) return false;
+  const base = Number(digits.slice(0, 8));
+  const check = Number(digits.slice(8, 10));
+  return 97 - (base % 97) === check;
 }
 
 function buildComplianceAudit(inv: Omit<ParsedEuInvoice, "checks" | "complianceScore">): {
@@ -212,27 +355,139 @@ function buildComplianceAudit(inv: Omit<ParsedEuInvoice, "checks" | "complianceS
   score: number;
 } {
   const checks: ViewerComplianceCheck[] = [];
-  if (inv.invoiceNumber && inv.invoiceNumber !== "N/A") {
+
+  // 1. BT-1 & BT-2 Mandatory Invoice Number & Issue Date
+  if (inv.invoiceNumber && inv.invoiceNumber !== "N/A" && /^\d{4}-\d{2}-\d{2}$/.test(inv.issueDate)) {
     checks.push({
-      code: "BT-1",
+      code: "BT-1/BT-2",
       severity: "pass",
-      label: "Invoice Identifier (BT-1)",
-      detail: `Document #${inv.invoiceNumber} issued on ${inv.issueDate}.`,
+      label: "Invoice # & Issue Date (BT-1 / BT-2)",
+      detail: `#${inv.invoiceNumber} · ${inv.issueDate} (${inv.currency}).`,
     });
   } else {
     checks.push({
-      code: "BT-1",
+      code: "BT-1/BT-2",
       severity: "error",
-      label: "Missing Invoice Number",
-      detail: "Mandatory statutory invoice number was not found in the XML payload.",
+      label: "Missing Invoice Number or Issue Date",
+      detail: "Statutory invoice identifier (BT-1) and issue date (BT-2) are required across all EU tax laws.",
     });
   }
 
+  // 2. BT-24 Specification / Profile URN
+  if (inv.specUrn) {
+    checks.push({
+      code: "BT-24",
+      severity: "pass",
+      label: "Specification Profile (BT-24)",
+      detail: inv.specUrn.length > 68 ? `...${inv.specUrn.slice(-64)}` : inv.specUrn,
+    });
+  }
+
+  // 3. Country-specific statutory checks
+  if (inv.format === "xrechnung-cii" || inv.format === "xrechnung-ubl" || inv.format === "zugferd") {
+    // Germany §14 UStG + BR-DE-15 (Leitweg-ID / BuyerReference) + §19 UStG check
+    if (inv.buyerReference) {
+      checks.push({
+        code: "BR-DE-15",
+        severity: "pass",
+        label: "BT-10 Buyer Reference / Leitweg-ID",
+        detail: `Present (${inv.buyerReference}) — satisfies German XRechnung BR-DE-15.`,
+      });
+    } else if (inv.format.startsWith("xrechnung")) {
+      checks.push({
+        code: "BR-DE-15",
+        severity: "warn",
+        label: "BT-10 Leitweg-ID / BuyerReference Missing",
+        detail: "Required by XRechnung BR-DE-15 for German public-sector (B2G) and strict B2B gateways.",
+      });
+    }
+
+    const hasKleinNote = /kleinunternehmer|§\s?19\s?ustg/i.test(inv.rawXml);
+    if (hasKleinNote && inv.taxTotal > 0) {
+      checks.push({
+        code: "§19 UStG",
+        severity: "error",
+        label: "§19 UStG Kleinunternehmer VAT Conflict",
+        detail: "XML cites §19 UStG VAT exemption but still charges positive VAT (> 0).",
+      });
+    }
+
+    if (inv.sellerAddress && inv.buyerAddress) {
+      checks.push({
+        code: "§14 UStG",
+        severity: "pass",
+        label: "§14 Abs. 4 UStG Seller & Buyer Addresses",
+        detail: "Both supplier and recipient postal addresses are structured in BG-4 / BG-7.",
+      });
+    } else {
+      checks.push({
+        code: "§14 UStG",
+        severity: "warn",
+        label: "Incomplete §14 UStG Postal Address",
+        detail: "German §14 Abs. 4 UStG requires full legal name and street address for seller & buyer.",
+      });
+    }
+  } else if (inv.format === "fatturapa-p7m" || inv.format === "fatturapa-xml") {
+    // Italy SDI FatturaPA checks: P.IVA checksum + CodiceDestinatario
+    if (inv.codiceDestinatario) {
+      const okCd = /^[A-Z0-9]{6,7}$/i.test(inv.codiceDestinatario);
+      checks.push({
+        code: "SDI-CD",
+        severity: okCd ? "pass" : "warn",
+        label: "Codice Destinatario SDI",
+        detail: okCd ? `Valid SDI code: ${inv.codiceDestinatario}` : `Unexpected SDI code format: ${inv.codiceDestinatario}`,
+      });
+    }
+    if (inv.sellerVatId && /^IT\d{11}$/i.test(inv.sellerVatId)) {
+      const pivaValid = verifyItalianPiva(inv.sellerVatId);
+      checks.push({
+        code: "IT-PIVA",
+        severity: pivaValid ? "pass" : "warn",
+        label: "Partita IVA Checksum (Luhn)",
+        detail: pivaValid
+          ? `${inv.sellerVatId} passes Italian 11-digit Partita IVA checksum.`
+          : `${inv.sellerVatId} failed mathematical checksum — verify with Agenzia delle Entrate.`,
+      });
+    }
+  } else if (inv.format === "ksef-fa3") {
+    // Poland KSeF NIP mathematical checksum
+    const nipValid = verifyPolishNip(inv.sellerVatId);
+    checks.push({
+      code: "KSeF-NIP",
+      severity: nipValid ? "pass" : "warn",
+      label: "Poland Seller NIP Checksum",
+      detail: nipValid
+        ? `${inv.sellerVatId} passes Polish 10-digit NIP mathematical checksum.`
+        : `${inv.sellerVatId || "Missing"} did not pass Polish 10-digit NIP checksum.`,
+    });
+  } else if (inv.format === "peppol-ubl") {
+    if (inv.sellerVatId && /^BE\d{10}$/i.test(inv.sellerVatId)) {
+      const beValid = verifyBelgianVat(inv.sellerVatId);
+      checks.push({
+        code: "BE-BTW",
+        severity: beValid ? "pass" : "warn",
+        label: "Belgium BTW / Enterprise Mod-97",
+        detail: beValid
+          ? `${inv.sellerVatId} passes Belgian Mod-97 VAT checksum.`
+          : `${inv.sellerVatId} failed Belgian Mod-97 checksum.`,
+      });
+    }
+    if (inv.peppolEndpointId) {
+      checks.push({
+        code: "PEPPOL-ID",
+        severity: "pass",
+        label: "Peppol Participant EndpointID",
+        detail: `Structured Peppol ID detected (${inv.peppolEndpointId}).`,
+      });
+    }
+  }
+
+  // 4. Seller VAT / Tax ID presence (BT-31)
   if (inv.sellerVatId) {
     checks.push({
       code: "BT-31",
       severity: "pass",
-      label: "Seller Tax / VAT / NIP / P.IVA",
+      label: "Seller Tax / VAT / NIP / P.IVA (BT-31)",
       detail: `Detected seller tax ID: ${inv.sellerVatId}.`,
     });
   } else {
@@ -244,12 +499,16 @@ function buildComplianceAudit(inv: Omit<ParsedEuInvoice, "checks" | "complianceS
     });
   }
 
-  if (inv.iban && /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/i.test(inv.iban.replace(/\s+/g, ""))) {
+  // 5. SEPA IBAN ISO-7064 Mod-97-10 mathematical verification (BG-17)
+  if (inv.iban) {
+    const mod97Ok = verifyIbanMod97(inv.iban);
     checks.push({
       code: "BG-17",
-      severity: "pass",
-      label: "SEPA IBAN Bank Account Valid",
-      detail: `IBAN ${inv.iban.replace(/\s+/g, "")} passes structural validation.`,
+      severity: mod97Ok ? "pass" : "warn",
+      label: mod97Ok ? "SEPA IBAN Verified (ISO-7064 Mod-97)" : "IBAN Checksum Warning",
+      detail: mod97Ok
+        ? `IBAN ${inv.iban} passed ISO-7064 Mod-97 check — GiroCode QR ready.`
+        : `IBAN ${inv.iban} failed Mod-97 checksum — verify before bank transfer.`,
     });
   } else {
     checks.push({
@@ -260,13 +519,14 @@ function buildComplianceAudit(inv: Omit<ParsedEuInvoice, "checks" | "complianceS
     });
   }
 
+  // 6. Net + VAT = Gross Mathematical Reconciliation (BR-CO-15)
   const expectedGross = Number((inv.netTotal + inv.taxTotal).toFixed(2));
   const diff = Math.abs(expectedGross - inv.grossTotal);
   if (inv.grossTotal > 0 && diff <= 0.05) {
     checks.push({
       code: "BR-CO-15",
       severity: "pass",
-      label: "Net + VAT = Gross Reconciled",
+      label: "Net + VAT = Gross Reconciled (BR-CO-15)",
       detail: `${inv.netTotal.toFixed(2)} + ${inv.taxTotal.toFixed(2)} = ${inv.grossTotal.toFixed(2)} ${inv.currency}.`,
     });
   } else if (inv.grossTotal > 0) {
@@ -287,7 +547,7 @@ function buildComplianceAudit(inv: Omit<ParsedEuInvoice, "checks" | "complianceS
 
   const errors = checks.filter((c) => c.severity === "error").length;
   const warns = checks.filter((c) => c.severity === "warn").length;
-  const score = Math.max(30, 100 - errors * 28 - warns * 10);
+  const score = Math.max(30, 100 - errors * 25 - warns * 8);
   return { checks, score };
 }
 
@@ -322,6 +582,11 @@ export function parseEuInvoiceXml(
   let iban = "";
   let bic = "";
   let paymentReference = "";
+  let buyerReference = "";
+  let specUrn = "";
+  let codiceDestinatario = "";
+  let tipoDocumento = "";
+  let peppolEndpointId = "";
   let netTotal = 0;
   let taxTotal = 0;
   let grossTotal = 0;
@@ -329,7 +594,10 @@ export function parseEuInvoiceXml(
 
   // 1) UN/CEFACT CII (XRechnung CII / ZUGFeRD / Factur-X)
   if (rootLocal.includes("crossindustryinvoice")) {
-    const guideline = textByLocalName(doc, ["GuidelineSpecifiedDocumentContextParameter", "ID"]).toLowerCase();
+    const guidelineRaw = textByLocalName(firstElementByLocalName(doc, "GuidelineSpecifiedDocumentContextParameter"), ["ID"]);
+    specUrn = guidelineRaw;
+    buyerReference = textByLocalName(firstElementByLocalName(doc, "ApplicableHeaderTradeAgreement"), ["BuyerReference"]);
+    const guideline = guidelineRaw.toLowerCase();
     if (flags?.pdfExtracted) {
       format = guideline.includes("factur-x") ? "factur-x" : "zugferd";
       formatLabel = guideline.includes("factur-x") ? "Factur-X PDF/A-3 (EN 16931)" : "ZUGFeRD 2.3 PDF/A-3 (EN 16931)";
@@ -398,7 +666,11 @@ export function parseEuInvoiceXml(
   }
   // 2) UBL 2.1 (XRechnung UBL / Belgium Peppol BIS 3.0 / EU Peppol)
   else if (rootLocal === "invoice" || rootLocal === "creditnote") {
-    const custId = textByLocalName(doc, ["CustomizationID"]).toLowerCase();
+    const custRaw = textByLocalName(doc, ["CustomizationID"]);
+    specUrn = custRaw;
+    buyerReference = textByLocalName(doc, ["BuyerReference"]);
+    peppolEndpointId = textByLocalName(doc, ["EndpointID"]);
+    const custId = custRaw.toLowerCase();
     if (custId.includes("xrechnung")) {
       format = "xrechnung-ubl";
       formatLabel = "XRechnung 3.0 UBL (EN 16931)";
@@ -470,6 +742,9 @@ export function parseEuInvoiceXml(
   else if (rootLocal.includes("fatturaelettronica")) {
     format = flags?.p7mUnwrapped ? "fatturapa-p7m" : "fatturapa-xml";
     formatLabel = flags?.p7mUnwrapped ? "FatturaPA .P7M (CAdES Decoded)" : "FatturaPA XML (SDI Italy)";
+    codiceDestinatario = textByLocalName(firstElementByLocalName(doc, "DatiTrasmissione"), ["CodiceDestinatario"]);
+    tipoDocumento = textByLocalName(firstElementByLocalName(doc, "DatiGeneraliDocumento"), ["TipoDocumento"]);
+    specUrn = tipoDocumento ? `FatturaPA v1.2 (${tipoDocumento})` : "FatturaPA v1.2";
 
     const seller = firstElementByLocalName(doc, "CedentePrestatore");
     sellerName =
@@ -607,6 +882,11 @@ export function parseEuInvoiceXml(
     iban: iban.replace(/\s+/g, ""),
     bic,
     paymentReference,
+    buyerReference: buyerReference || undefined,
+    specUrn: specUrn || undefined,
+    codiceDestinatario: codiceDestinatario || undefined,
+    tipoDocumento: tipoDocumento || undefined,
+    peppolEndpointId: peppolEndpointId || undefined,
     netTotal: Number(netTotal.toFixed(2)),
     taxTotal: Number(taxTotal.toFixed(2)),
     grossTotal: Number(grossTotal.toFixed(2)),
@@ -629,9 +909,9 @@ export async function parseDroppedInvoiceFile(file: File): Promise<ParsedEuInvoi
     return parseEuInvoiceXml(xml, file.name, { p7mUnwrapped: true, hintFormat: "fatturapa-p7m" });
   }
   if (lower.endsWith(".pdf")) {
-    const xml = extractXmlFromPdfBytes(buf);
+    const xml = await extractXmlFromPdfBytesAsync(buf);
     if (!xml) {
-      throw new Error(`${file.name} does not contain an embedded ZUGFeRD / Factur-X XML attachment.`);
+      throw new Error(`${file.name} does not contain an embedded ZUGFeRD / Factur-X XML attachment (checked plain & FlateDecode streams).`);
     }
     return parseEuInvoiceXml(xml, file.name, { pdfExtracted: true, hintFormat: "zugferd" });
   }
@@ -949,6 +1229,7 @@ export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { 
       xml: `<?xml version="1.0" encoding="UTF-8"?>
 <p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
   <FatturaElettronicaHeader>
+    <DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdTrasmittente><ProgressivoInvio>000${num}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>M5UXCR1</CodiceDestinatario></DatiTrasmissione>
     <CedentePrestatore>
       <DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Officina Digitale Milano S.r.l.</Denominazione></Anagrafica></DatiAnagrafici>
       <Sede><Indirizzo>Via Tortona 31</Indirizzo><CAP>20144</CAP><Comune>Milano</Comune><Nazione>IT</Nazione></Sede>
@@ -1028,6 +1309,7 @@ export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { 
       <ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:RateApplicablePercent>${isFr ? "20" : "19"}</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>1200.00</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement>
     </ram:IncludedSupplyChainTradeLineItem>
     <ram:ApplicableHeaderTradeAgreement>
+      <ram:BuyerReference>${isFr ? `PO-FR-2026-${num}` : `991-1234512345-06`}</ram:BuyerReference>
       <ram:SellerTradeParty><ram:Name>${isFr ? "Atelier Lumiere SAS" : "Nordwerk Engineering GmbH"}</ram:Name><ram:PostalTradeAddress><ram:PostcodeCode>${isFr ? "75008" : "10119"}</ram:PostcodeCode><ram:LineOne>${isFr ? "24 Rue du Faubourg Saint-Honore" : "Torstrasse 114"}</ram:LineOne><ram:CityName>${isFr ? "Paris" : "Berlin"}</ram:CityName><ram:CountryID>${isFr ? "FR" : "DE"}</ram:CountryID></ram:PostalTradeAddress><ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">${isFr ? "FR40303265045" : "DE298441203"}</ram:ID></ram:SpecifiedTaxRegistration></ram:SellerTradeParty>
       <ram:BuyerTradeParty><ram:Name>${isFr ? "Groupe Horizon SARL" : "Alpen Handel Partners AG"}</ram:Name><ram:PostalTradeAddress><ram:PostcodeCode>${isFr ? "69002" : "80539"}</ram:PostcodeCode><ram:LineOne>${isFr ? "18 Place Bellecour" : "Maximilianstrasse 22"}</ram:LineOne><ram:CityName>${isFr ? "Lyon" : "Muenchen"}</ram:CityName><ram:CountryID>${isFr ? "FR" : "DE"}</ram:CountryID></ram:PostalTradeAddress><ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">${isFr ? "FR77812345678" : "DE129384756"}</ram:ID></ram:SpecifiedTaxRegistration></ram:BuyerTradeParty>
     </ram:ApplicableHeaderTradeAgreement>

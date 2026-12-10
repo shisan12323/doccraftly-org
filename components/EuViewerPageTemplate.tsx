@@ -3,8 +3,76 @@ import Link from "next/link";
 import { ArrowRight, Check, CheckCircle2, ShieldCheck } from "lucide-react";
 import { EuInvoiceViewerWorkbench } from "@/components/EuInvoiceViewerWorkbench";
 import { CREDIT_PACKS } from "@/lib/credits";
-import { EU_VIEWER_PAGES, type EuViewerPageSpec } from "@/lib/eu-viewer-pages";
+import { EU_VIEWER_PAGES, type EuViewerPageSpec, type ViewerLocale } from "@/lib/eu-viewer-pages";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
+
+const TEMPLATE_CHROME: Record<
+  ViewerLocale,
+  {
+    crumbHub: string;
+    colCapability: string;
+    colFree: string;
+    colPro: string;
+    oneTimeLabel: string;
+    choosePackPrefix: string;
+    openTool: string;
+  }
+> = {
+  en: {
+    crumbHub: "EU E-Invoice Viewers",
+    colCapability: "Capability",
+    colFree: "Free Browser Mode",
+    colPro: "One-Time Credit Pack",
+    oneTimeLabel: "one-time · permanent credits",
+    choosePackPrefix: "Choose",
+    openTool: "Open Tool",
+  },
+  de: {
+    crumbHub: "E-Rechnung Viewer",
+    colCapability: "Funktion",
+    colFree: "Kostenlos im Browser",
+    colPro: "Einmaliges Credit-Paket",
+    oneTimeLabel: "einmalig · unbegrenzt gültig",
+    choosePackPrefix: "Auswählen:",
+    openTool: "Tool öffnen",
+  },
+  fr: {
+    crumbHub: "Lecteurs Facture XML",
+    colCapability: "Fonctionnalité",
+    colFree: "Mode Gratuit Local",
+    colPro: "Pack Crédits Unique",
+    oneTimeLabel: "paiement unique · crédits permanents",
+    choosePackPrefix: "Choisir",
+    openTool: "Ouvrir l'outil",
+  },
+  it: {
+    crumbHub: "Lettori Fattura XML & P7M",
+    colCapability: "Funzionalità",
+    colFree: "Modalità Gratuita Locale",
+    colPro: "Pacchetto Crediti Una Tantum",
+    oneTimeLabel: "una tantum · senza scadenza",
+    choosePackPrefix: "Scegli",
+    openTool: "Apri strumento",
+  },
+  pl: {
+    crumbHub: "Czytniki e-Faktur KSeF & UE",
+    colCapability: "Funkcja",
+    colFree: "Darmowy tryb lokalny",
+    colPro: "Jednorazowy pakiet kredytów",
+    oneTimeLabel: "jednorazowo · bez wygasania",
+    choosePackPrefix: "Wybierz",
+    openTool: "Otwórz narzędzie",
+  },
+  nl: {
+    crumbHub: "Peppol & XML Viewers",
+    colCapability: "Functie",
+    colFree: "Gratis Browser-modus",
+    colPro: "Eenmalig Creditpakket",
+    oneTimeLabel: "eenmalig · blijvend geldig",
+    choosePackPrefix: "Kies",
+    openTool: "Tool openen",
+  },
+};
 
 export function buildEuViewerMetadata(page: EuViewerPageSpec): Metadata {
   const url = absoluteUrl(page.path);
@@ -52,6 +120,7 @@ export function buildEuViewerMetadata(page: EuViewerPageSpec): Metadata {
 }
 
 export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
+  const chrome = TEMPLATE_CHROME[page.locale];
   const pageUrl = absoluteUrl(page.path);
   const sameLocale = EU_VIEWER_PAGES.filter((p) => p.id !== page.id && p.locale === page.locale);
   const otherLocales = EU_VIEWER_PAGES.filter((p) => p.id !== page.id && p.locale !== page.locale);
@@ -209,9 +278,9 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.92rem" }}>
           <thead>
             <tr style={{ background: "#f1f5f9", color: "#0f172a", textAlign: "left" }}>
-              <th style={{ padding: "12px 16px" }}>Capability</th>
-              <th style={{ padding: "12px 16px" }}>Free Browser Mode</th>
-              <th style={{ padding: "12px 16px", color: "#1d4ed8" }}>One-Time Credit Pack</th>
+              <th style={{ padding: "12px 16px" }}>{chrome.colCapability}</th>
+              <th style={{ padding: "12px 16px" }}>{chrome.colFree}</th>
+              <th style={{ padding: "12px 16px", color: "#1d4ed8" }}>{chrome.colPro}</th>
             </tr>
           </thead>
           <tbody>
@@ -245,7 +314,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
         <nav className="dc-breadcrumb" aria-label="Breadcrumb">
           <Link href="/"><span>DocCraftly</span></Link>
           <span>/</span>
-          <Link href="/xml-invoice-viewer"><span>EU E-Invoice Viewers</span></Link>
+          <Link href="/xml-invoice-viewer"><span>{chrome.crumbHub}</span></Link>
           <span>/</span>
           <span>{page.countryLabel}</span>
         </nav>
@@ -281,6 +350,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
 
       {/* First-Fold Real Interactive 100% Browser-Local EU Viewer + Batch Aggregator */}
       <EuInvoiceViewerWorkbench
+        locale={page.locale}
         defaultFormat={page.defaultFormat}
         defaultTab={page.defaultTab}
         pageSlug={page.id}
@@ -358,7 +428,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
               <div style={{ fontSize: 28, fontWeight: 800, color: "var(--dc-ink)" }} translate="no" className="notranslate">
                 ${pack.priceUsd}{" "}
                 <span style={{ fontSize: 13, fontWeight: 600, color: "var(--dc-ink-muted)" }}>
-                  one-time · {pack.credits} credits
+                  · {pack.credits} credits ({chrome.oneTimeLabel})
                 </span>
               </div>
               <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--dc-ink-muted)" }}>{pack.description}</p>
@@ -383,7 +453,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
                   fontSize: "0.92rem",
                 }}
               >
-                <span>Choose {pack.name}</span>
+                <span>{chrome.choosePackPrefix} {pack.name}</span>
               </Link>
             </article>
           ))}
@@ -425,7 +495,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
                   marginTop: "auto",
                 }}
               >
-                <span>Open Tool</span> <ArrowRight size={14} aria-hidden="true" />
+                <span>{chrome.openTool}</span> <ArrowRight size={14} aria-hidden="true" />
               </span>
             </Link>
           ))}

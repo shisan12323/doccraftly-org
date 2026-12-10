@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, Check, CheckCircle2, ShieldAlert } from "lucide-react";
 import { DocumentWorkbench } from "@/components/DocumentWorkbench";
 import { CREDIT_PACKS } from "@/lib/credits";
+import { getCountryPolicyProfile } from "@/lib/country-policy-guide";
 import { getDocRichContent } from "@/lib/doc-inner-content";
 import { DOC_TEMPLATES, getDocTemplateBySlug, getMergedPayloadForTemplate } from "@/lib/doc-templates";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
@@ -59,6 +60,7 @@ export default async function TemplatePage({
 
   const initialPayload = getMergedPayloadForTemplate(tpl);
   const rich = getDocRichContent(tpl, Math.max(0, tplIndex));
+  const policy = getCountryPolicyProfile(tpl);
   const sameCat = DOC_TEMPLATES.filter((t) => t.slug !== tpl.slug && t.category === tpl.category);
   const related = [
     ...sameCat,
@@ -282,6 +284,44 @@ export default async function TemplatePage({
       <DocumentWorkbench initialPayload={initialPayload} templateSlug={tpl.slug} />
 
       {orderedCoreSections}
+
+      {/* Jurisdiction Statutory Policy & Mandatory Fields Matrix */}
+      <section className="dc-section">
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
+          <h2 className="dc-section-heading" style={{ margin: 0 }}>{policy.authorityTitle}</h2>
+          <span className="dc-badge dc-badge-cobalt">{policy.statuteBadge}</span>
+        </div>
+        <p style={{ color: "var(--dc-ink-muted)", fontSize: "0.95rem", lineHeight: 1.65, maxWidth: 860, margin: "0 0 18px" }}>
+          {policy.summary}
+        </p>
+        <div className="dc-card-grid dc-card-grid-2" style={{ gap: 16 }}>
+          {policy.mandatoryFields.map((item) => (
+            <article key={item.code} className="dc-card" style={{ borderLeft: "4px solid #1d4ed8", padding: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 6, background: "#eff6ff", color: "#1d4ed8", fontFamily: "monospace" }}>
+                  {item.code}
+                </span>
+                <h3 style={{ margin: 0, fontSize: "0.98rem", color: "var(--dc-ink)" }}>{item.field}</h3>
+              </div>
+              <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--dc-ink-muted)", lineHeight: 1.55 }}>{item.rule}</p>
+            </article>
+          ))}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14, marginTop: 16 }}>
+          <div className="dc-card" style={{ background: "#f8fafc", padding: 14 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", color: "#475569" }}>Jurisdiction &amp; Effective Timeline</div>
+            <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--dc-ink)", marginTop: 4 }}>{policy.jurisdiction} · {policy.effectiveWindow}</div>
+          </div>
+          <div className="dc-card" style={{ background: "#f8fafc", padding: 14 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", color: "#475569" }}>Statutory Retention Requirement</div>
+            <div style={{ fontSize: "0.88rem", color: "var(--dc-ink)", marginTop: 4, lineHeight: 1.5 }}>{policy.retentionRule}</div>
+          </div>
+          <div className="dc-card" style={{ background: "#fffbeb", borderColor: "#fde68a", padding: 14 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", color: "#92400e" }}>Legal Responsibility Boundary</div>
+            <div style={{ fontSize: "0.88rem", color: "#78350f", marginTop: 4, lineHeight: 1.5 }}>{policy.legalBoundary}</div>
+          </div>
+        </div>
+      </section>
 
       {/* Capabilities vs Honest Boundaries */}
       <section className="dc-section">
