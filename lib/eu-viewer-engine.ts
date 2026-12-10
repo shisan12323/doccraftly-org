@@ -1,0 +1,1044 @@
+import type { DocumentPayload } from "@/lib/einvoice-xml";
+
+export type EuInvoiceFormat =
+  | "xrechnung-cii"
+  | "xrechnung-ubl"
+  | "zugferd"
+  | "factur-x"
+  | "fatturapa-xml"
+  | "fatturapa-p7m"
+  | "ksef-fa3"
+  | "peppol-ubl"
+  | "generic-xml";
+
+export interface ParsedLineItem {
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  taxRate: number;
+  lineTotal: number;
+}
+
+export interface ViewerComplianceCheck {
+  code: string;
+  severity: "pass" | "warn" | "error";
+  label: string;
+  detail: string;
+}
+
+export interface ParsedEuInvoice {
+  id: string;
+  fileName: string;
+  format: EuInvoiceFormat;
+  formatLabel: string;
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate: string;
+  currency: string;
+  sellerName: string;
+  sellerAddress: string;
+  sellerVatId: string;
+  buyerName: string;
+  buyerAddress: string;
+  buyerVatId: string;
+  iban: string;
+  bic: string;
+  paymentReference: string;
+  netTotal: number;
+  taxTotal: number;
+  grossTotal: number;
+  items: ParsedLineItem[];
+  checks: ViewerComplianceCheck[];
+  complianceScore: number;
+  rawXml: string;
+  p7mUnwrapped: boolean;
+  pdfExtracted: boolean;
+}
+
+function normalizeDate(raw: string): string {
+  const s = (raw || "").trim();
+  if (/^\d{8}$/.test(s)) {
+    return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+  }
+  const iso = s.match(/(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  return s || new Date().toISOString().slice(0, 10);
+}
+
+function parseNum(raw: string | null | undefined): number {
+  if (!raw) return 0;
+  const cleaned = raw.trim().replace(/\s+/g, "").replace(",", ".");
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function textByLocalName(parent: Document | Element | null | undefined, localNames: string[]): string {
+  if (!parent) return "";
+  for (const name of localNames) {
+    const all = parent.getElementsByTagName("*");
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      if (el.localName === name || el.tagName.endsWith(`:${name}`) || el.tagName === name) {
+        const val = (el.textContent || "").trim();
+        if (val) return val;
+      }
+    }
+  }
+  return "";
+}
+
+function firstElementByLocalName(parent: Document | Element | null | undefined, localName: string): Element | null {
+  if (!parent) return null;
+  const all = parent.getElementsByTagName("*");
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    if (el.localName === localName || el.tagName.endsWith(`:${localName}`) || el.tagName === localName) {
+      return el;
+    }
+  }
+  return null;
+}
+
+function allElementsByLocalName(parent: Document | Element | null | undefined, localName: string): Element[] {
+  if (!parent) return [];
+  const res: Element[] = [];
+  const all = parent.getElementsByTagName("*");
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    if (el.localName === localName || el.tagName.endsWith(`:${localName}`) || el.tagName === localName) {
+      res.push(el);
+    }
+  }
+  return res;
+}
+
+/**
+ * Pure browser-local CAdES / PKCS#7 (.p7m) envelope unwrapper for Italian FatturaPA.
+ * Handles both PEM/Base64-encoded and raw DER/BER-encoded .p7m files (including
+ * indefinite-length OCTET STRING chunks that split XML tags across ASN.1 blocks).
+ */
+export function unwrapP7mBytesToXml(bytes: Uint8Array): string {
+  // 1. Check if Base64 / PEM text
+  const preview = new TextDecoder("latin1").decode(bytes.slice(0, 128)).trim();
+  let working = bytes;
+  if (preview.startsWith("-----BEGIN") || /^[A-Za-z0-9+/\r\n=]{40,}$/.test(preview.slice(0, 64))) {
+    try {
+      const fullText = new TextDecoder("latin1")
+        .decode(bytes)
+        .replace(/-----BEGIN[^-]+-----/g, "")
+        .replace(/-----END[^-]+-----/g, "")
+        .replace(/\s+/g, "");
+      const bin = atob(fullText);
+      const decoded = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) decoded[i] = bin.charCodeAt(i);
+      working = decoded;
+    } catch {
+      working = bytes;
+    }
+  }
+
+  // 2. Decode as UTF-8 / Latin-1 and strip ASN.1 chunk headers inside XML if present
+  const rawUtf8 = new TextDecoder("utf-8", { fatal: false }).decode(working);
+
+  // Clean out ASN.1 OCTET STRING (0x04 + length bytes) occasionally inserted in constructed BER .p7m
+  const xmlStartCandidates = [
+    rawUtf8.indexOf("<?xml"),
+    rawUtf8.indexOf("<p:FatturaElettronica"),
+    rawUtf8.indexOf("<FatturaElettronica"),
+    rawUtf8.indexOf("<ns2:FatturaElettronica"),
+    rawUtf8.indexOf("<ns3:FatturaElettronica"),
+    rawUtf8.indexOf("<rsm:CrossIndustryInvoice"),
+    rawUtf8.indexOf("<Invoice"),
+    rawUtf8.indexOf("<Faktura"),
+  ].filter((idx) => idx >= 0);
+
+  if (xmlStartCandidates.length === 0) {
+    throw new Error("Could not locate an embedded XML invoice inside this .p7m file.");
+  }
+
+  const startIdx = Math.min(...xmlStartCandidates);
+  const endPatterns = [
+    "</p:FatturaElettronica>",
+    "</FatturaElettronica>",
+    "</ns2:FatturaElettronica>",
+    "</ns3:FatturaElettronica>",
+    "</rsm:CrossIndustryInvoice>",
+    "</Invoice>",
+    "</ubl:Invoice>",
+    "</Faktura>",
+  ];
+
+  let endIdx = -1;
+  for (const tag of endPatterns) {
+    const pos = rawUtf8.lastIndexOf(tag);
+    if (pos > startIdx) {
+      endIdx = Math.max(endIdx, pos + tag.length);
+    }
+  }
+
+  let extracted = endIdx > startIdx ? rawUtf8.slice(startIdx, endIdx) : rawUtf8.slice(startIdx);
+  // Remove non-printable ASN.1 BER chunk delimiters (\x04 followed by 1-3 length bytes) between XML characters
+  extracted = extracted
+    .replace(/\u0004[\u0080-\u0084][\s\S]{1,4}(?=[<\w\s/="':.-])/g, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g, "");
+
+  return extracted.trim();
+}
+
+/**
+ * Pure browser-local extractor for hybrid ZUGFeRD / Factur-X PDF/A-3 files.
+ * Locates embedded uncompressed XML invoice streams inside PDF bytes.
+ */
+export function extractXmlFromPdfBytes(bytes: Uint8Array): string | null {
+  const latin = new TextDecoder("latin1").decode(bytes);
+  const startTags = ["<rsm:CrossIndustryInvoice", "<CrossIndustryInvoice", "<Invoice", "<ubl:Invoice"];
+  const endTags = ["</rsm:CrossIndustryInvoice>", "</CrossIndustryInvoice>", "</Invoice>", "</ubl:Invoice>"];
+
+  for (let i = 0; i < startTags.length; i++) {
+    const s = latin.indexOf(startTags[i]);
+    if (s >= 0) {
+      const e = latin.indexOf(endTags[i], s);
+      if (e > s) {
+        const xmlSlice = bytes.slice(s, e + endTags[i].length);
+        return new TextDecoder("utf-8", { fatal: false }).decode(xmlSlice).trim();
+      }
+    }
+  }
+  return null;
+}
+
+function buildComplianceAudit(inv: Omit<ParsedEuInvoice, "checks" | "complianceScore">): {
+  checks: ViewerComplianceCheck[];
+  score: number;
+} {
+  const checks: ViewerComplianceCheck[] = [];
+  if (inv.invoiceNumber && inv.invoiceNumber !== "N/A") {
+    checks.push({
+      code: "BT-1",
+      severity: "pass",
+      label: "Invoice Identifier (BT-1)",
+      detail: `Document #${inv.invoiceNumber} issued on ${inv.issueDate}.`,
+    });
+  } else {
+    checks.push({
+      code: "BT-1",
+      severity: "error",
+      label: "Missing Invoice Number",
+      detail: "Mandatory statutory invoice number was not found in the XML payload.",
+    });
+  }
+
+  if (inv.sellerVatId) {
+    checks.push({
+      code: "BT-31",
+      severity: "pass",
+      label: "Seller Tax / VAT / NIP / P.IVA",
+      detail: `Detected seller tax ID: ${inv.sellerVatId}.`,
+    });
+  } else {
+    checks.push({
+      code: "BT-31",
+      severity: "warn",
+      label: "Seller VAT / Tax ID Missing",
+      detail: "Verify whether the supplier operates under small-business exemption (§19 UStG / Franchise TVA).",
+    });
+  }
+
+  if (inv.iban && /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/i.test(inv.iban.replace(/\s+/g, ""))) {
+    checks.push({
+      code: "BG-17",
+      severity: "pass",
+      label: "SEPA IBAN Bank Account Valid",
+      detail: `IBAN ${inv.iban.replace(/\s+/g, "")} passes structural validation.`,
+    });
+  } else {
+    checks.push({
+      code: "BG-17",
+      severity: "warn",
+      label: "Payment IBAN Not Embedded",
+      detail: "No structured SEPA IBAN found in payment means block.",
+    });
+  }
+
+  const expectedGross = Number((inv.netTotal + inv.taxTotal).toFixed(2));
+  const diff = Math.abs(expectedGross - inv.grossTotal);
+  if (inv.grossTotal > 0 && diff <= 0.05) {
+    checks.push({
+      code: "BR-CO-15",
+      severity: "pass",
+      label: "Net + VAT = Gross Reconciled",
+      detail: `${inv.netTotal.toFixed(2)} + ${inv.taxTotal.toFixed(2)} = ${inv.grossTotal.toFixed(2)} ${inv.currency}.`,
+    });
+  } else if (inv.grossTotal > 0) {
+    checks.push({
+      code: "BR-CO-15",
+      severity: "warn",
+      label: "Rounding / Tax Total Variance",
+      detail: `Net (${inv.netTotal.toFixed(2)}) + Tax (${inv.taxTotal.toFixed(2)}) differs from Gross (${inv.grossTotal.toFixed(2)}) by ${diff.toFixed(2)}.`,
+    });
+  } else {
+    checks.push({
+      code: "BR-CO-15",
+      severity: "error",
+      label: "Zero or Missing Payable Total",
+      detail: "Could not reconcile a positive invoice gross amount.",
+    });
+  }
+
+  const errors = checks.filter((c) => c.severity === "error").length;
+  const warns = checks.filter((c) => c.severity === "warn").length;
+  const score = Math.max(30, 100 - errors * 28 - warns * 10);
+  return { checks, score };
+}
+
+export function parseEuInvoiceXml(
+  xmlString: string,
+  fileName: string,
+  flags?: { p7mUnwrapped?: boolean; pdfExtracted?: boolean; hintFormat?: EuInvoiceFormat }
+): ParsedEuInvoice {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlString, "application/xml");
+  const parseErr = doc.getElementsByTagName("parsererror")[0];
+  if (parseErr) {
+    throw new Error(`Invalid XML structure in ${fileName}.`);
+  }
+
+  const root = doc.documentElement;
+  const rootLocal = (root?.localName || root?.tagName || "").toLowerCase();
+
+  let format: EuInvoiceFormat = flags?.hintFormat || "generic-xml";
+  let formatLabel = "EU E-Invoice XML";
+
+  let invoiceNumber = "N/A";
+  let issueDate = new Date().toISOString().slice(0, 10);
+  let dueDate = "";
+  let currency = "EUR";
+  let sellerName = "Unknown Supplier";
+  let sellerAddress = "";
+  let sellerVatId = "";
+  let buyerName = "Unknown Buyer";
+  let buyerAddress = "";
+  let buyerVatId = "";
+  let iban = "";
+  let bic = "";
+  let paymentReference = "";
+  let netTotal = 0;
+  let taxTotal = 0;
+  let grossTotal = 0;
+  const items: ParsedLineItem[] = [];
+
+  // 1) UN/CEFACT CII (XRechnung CII / ZUGFeRD / Factur-X)
+  if (rootLocal.includes("crossindustryinvoice")) {
+    const guideline = textByLocalName(doc, ["GuidelineSpecifiedDocumentContextParameter", "ID"]).toLowerCase();
+    if (flags?.pdfExtracted) {
+      format = guideline.includes("factur-x") ? "factur-x" : "zugferd";
+      formatLabel = guideline.includes("factur-x") ? "Factur-X PDF/A-3 (EN 16931)" : "ZUGFeRD 2.3 PDF/A-3 (EN 16931)";
+    } else if (guideline.includes("xrechnung")) {
+      format = "xrechnung-cii";
+      formatLabel = "XRechnung 3.0 CII (EN 16931)";
+    } else if (guideline.includes("factur-x")) {
+      format = "factur-x";
+      formatLabel = "Factur-X CII XML (EN 16931)";
+    } else {
+      format = "zugferd";
+      formatLabel = "EN 16931 CII XML (ZUGFeRD / Factur-X)";
+    }
+
+    const exchanged = firstElementByLocalName(doc, "ExchangedDocument");
+    invoiceNumber = textByLocalName(exchanged, ["ID"]) || "N/A";
+    issueDate = normalizeDate(textByLocalName(exchanged, ["DateTimeString"]));
+
+    const seller = firstElementByLocalName(doc, "SellerTradeParty");
+    sellerName = textByLocalName(seller, ["Name"]) || sellerName;
+    sellerVatId = textByLocalName(firstElementByLocalName(seller, "SpecifiedTaxRegistration"), ["ID"]);
+    const sAddr = firstElementByLocalName(seller, "PostalTradeAddress");
+    sellerAddress = [
+      textByLocalName(sAddr, ["LineOne"]),
+      textByLocalName(sAddr, ["PostcodeCode"]),
+      textByLocalName(sAddr, ["CityName"]),
+      textByLocalName(sAddr, ["CountryID"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const buyer = firstElementByLocalName(doc, "BuyerTradeParty");
+    buyerName = textByLocalName(buyer, ["Name"]) || buyerName;
+    buyerVatId = textByLocalName(firstElementByLocalName(buyer, "SpecifiedTaxRegistration"), ["ID"]);
+    const bAddr = firstElementByLocalName(buyer, "PostalTradeAddress");
+    buyerAddress = [
+      textByLocalName(bAddr, ["LineOne"]),
+      textByLocalName(bAddr, ["PostcodeCode"]),
+      textByLocalName(bAddr, ["CityName"]),
+      textByLocalName(bAddr, ["CountryID"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const settlement = firstElementByLocalName(doc, "ApplicableHeaderTradeSettlement");
+    currency = textByLocalName(settlement, ["InvoiceCurrencyCode"]) || "EUR";
+    paymentReference = textByLocalName(settlement, ["PaymentReference"]);
+    iban = textByLocalName(firstElementByLocalName(settlement, "PayeePartyCreditorFinancialAccount"), ["IBANID"]);
+    bic = textByLocalName(firstElementByLocalName(settlement, "PayeeSpecifiedCreditorFinancialInstitution"), ["BICID"]);
+    const terms = firstElementByLocalName(settlement, "SpecifiedTradePaymentTerms");
+    dueDate = normalizeDate(textByLocalName(terms, ["DateTimeString"]));
+
+    const sum = firstElementByLocalName(settlement, "SpecifiedTradeSettlementHeaderMonetarySummation");
+    netTotal = parseNum(textByLocalName(sum, ["TaxBasisTotalAmount", "LineTotalAmount"]));
+    taxTotal = parseNum(textByLocalName(sum, ["TaxTotalAmount"]));
+    grossTotal = parseNum(textByLocalName(sum, ["GrandTotalAmount", "DuePayableAmount"]));
+
+    for (const line of allElementsByLocalName(doc, "IncludedSupplyChainTradeLineItem")) {
+      const desc = textByLocalName(firstElementByLocalName(line, "SpecifiedTradeProduct"), ["Name"]) || "Line Item";
+      const qty = parseNum(textByLocalName(firstElementByLocalName(line, "SpecifiedLineTradeDelivery"), ["BilledQuantity"])) || 1;
+      const unitPrice = parseNum(textByLocalName(firstElementByLocalName(line, "NetPriceProductTradePrice"), ["ChargeAmount"]));
+      const taxRate = parseNum(textByLocalName(firstElementByLocalName(line, "ApplicableTradeTax"), ["RateApplicablePercent"]));
+      const lineTotal = parseNum(textByLocalName(line, ["LineTotalAmount"])) || Number((qty * unitPrice).toFixed(2));
+      items.push({ description: desc, quantity: qty, unitPrice: unitPrice || lineTotal / qty, taxRate, lineTotal });
+    }
+  }
+  // 2) UBL 2.1 (XRechnung UBL / Belgium Peppol BIS 3.0 / EU Peppol)
+  else if (rootLocal === "invoice" || rootLocal === "creditnote") {
+    const custId = textByLocalName(doc, ["CustomizationID"]).toLowerCase();
+    if (custId.includes("xrechnung")) {
+      format = "xrechnung-ubl";
+      formatLabel = "XRechnung 3.0 UBL (EN 16931)";
+    } else if (custId.includes("peppol") || custId.includes("billing:3.0")) {
+      format = "peppol-ubl";
+      formatLabel = "Peppol BIS Billing 3.0 (UBL 2.1)";
+    } else {
+      format = "peppol-ubl";
+      formatLabel = "EN 16931 UBL 2.1 Invoice";
+    }
+
+    // Direct top-level ID & dates
+    invoiceNumber = textByLocalName(doc, ["ID"]) || "N/A";
+    issueDate = normalizeDate(textByLocalName(doc, ["IssueDate"]));
+    dueDate = normalizeDate(textByLocalName(doc, ["DueDate"]));
+    currency = textByLocalName(doc, ["DocumentCurrencyCode"]) || "EUR";
+
+    const supplier = firstElementByLocalName(doc, "AccountingSupplierParty");
+    sellerName = textByLocalName(supplier, ["RegistrationName", "Name"]) || sellerName;
+    sellerVatId = textByLocalName(firstElementByLocalName(supplier, "PartyTaxScheme"), ["CompanyID"]);
+    const sAddr = firstElementByLocalName(supplier, "PostalAddress");
+    sellerAddress = [
+      textByLocalName(sAddr, ["StreetName"]),
+      textByLocalName(sAddr, ["PostalZone"]),
+      textByLocalName(sAddr, ["CityName"]),
+      textByLocalName(sAddr, ["IdentificationCode"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const customer = firstElementByLocalName(doc, "AccountingCustomerParty");
+    buyerName = textByLocalName(customer, ["RegistrationName", "Name"]) || buyerName;
+    buyerVatId = textByLocalName(firstElementByLocalName(customer, "PartyTaxScheme"), ["CompanyID"]);
+    const bAddr = firstElementByLocalName(customer, "PostalAddress");
+    buyerAddress = [
+      textByLocalName(bAddr, ["StreetName"]),
+      textByLocalName(bAddr, ["PostalZone"]),
+      textByLocalName(bAddr, ["CityName"]),
+      textByLocalName(bAddr, ["IdentificationCode"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const pm = firstElementByLocalName(doc, "PaymentMeans");
+    paymentReference = textByLocalName(pm, ["PaymentID"]);
+    const finAcct = firstElementByLocalName(pm, "PayeeFinancialAccount");
+    iban = textByLocalName(finAcct, ["ID"]);
+    bic = textByLocalName(firstElementByLocalName(finAcct, "FinancialInstitutionBranch"), ["ID"]);
+
+    const mon = firstElementByLocalName(doc, "LegalMonetaryTotal");
+    netTotal = parseNum(textByLocalName(mon, ["TaxExclusiveAmount", "LineExtensionAmount"]));
+    grossTotal = parseNum(textByLocalName(mon, ["TaxInclusiveAmount", "PayableAmount"]));
+    taxTotal = parseNum(textByLocalName(firstElementByLocalName(doc, "TaxTotal"), ["TaxAmount"])) || Math.max(0, Number((grossTotal - netTotal).toFixed(2)));
+
+    const lineNodes = [
+      ...allElementsByLocalName(doc, "InvoiceLine"),
+      ...allElementsByLocalName(doc, "CreditNoteLine"),
+    ];
+    for (const ln of lineNodes) {
+      const desc = textByLocalName(firstElementByLocalName(ln, "Item"), ["Name", "Description"]) || "Line Item";
+      const qty = parseNum(textByLocalName(ln, ["InvoicedQuantity", "CreditedQuantity"])) || 1;
+      const lineTotal = parseNum(textByLocalName(ln, ["LineExtensionAmount"]));
+      const unitPrice = parseNum(textByLocalName(firstElementByLocalName(ln, "Price"), ["PriceAmount"])) || (qty > 0 ? lineTotal / qty : 0);
+      const taxRate = parseNum(textByLocalName(firstElementByLocalName(ln, "ClassifiedTaxCategory"), ["Percent"]));
+      items.push({ description: desc, quantity: qty, unitPrice, taxRate, lineTotal: lineTotal || Number((qty * unitPrice).toFixed(2)) });
+    }
+  }
+  // 3) Italy FatturaPA (XML or unwrapped .p7m)
+  else if (rootLocal.includes("fatturaelettronica")) {
+    format = flags?.p7mUnwrapped ? "fatturapa-p7m" : "fatturapa-xml";
+    formatLabel = flags?.p7mUnwrapped ? "FatturaPA .P7M (CAdES Decoded)" : "FatturaPA XML (SDI Italy)";
+
+    const seller = firstElementByLocalName(doc, "CedentePrestatore");
+    sellerName =
+      textByLocalName(seller, ["Denominazione"]) ||
+      [textByLocalName(seller, ["Nome"]), textByLocalName(seller, ["Cognome"])].filter(Boolean).join(" ") ||
+      sellerName;
+    const sCountry = textByLocalName(firstElementByLocalName(seller, "IdFiscaleIVA"), ["IdPaese"]);
+    const sCode = textByLocalName(firstElementByLocalName(seller, "IdFiscaleIVA"), ["IdCodice"]);
+    sellerVatId = sCode ? `${sCountry}${sCode}` : textByLocalName(seller, ["CodiceFiscale"]);
+    const sSede = firstElementByLocalName(seller, "Sede");
+    sellerAddress = [
+      textByLocalName(sSede, ["Indirizzo"]),
+      textByLocalName(sSede, ["CAP"]),
+      textByLocalName(sSede, ["Comune"]),
+      textByLocalName(sSede, ["Nazione"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const buyer = firstElementByLocalName(doc, "CessionarioCommittente");
+    buyerName =
+      textByLocalName(buyer, ["Denominazione"]) ||
+      [textByLocalName(buyer, ["Nome"]), textByLocalName(buyer, ["Cognome"])].filter(Boolean).join(" ") ||
+      buyerName;
+    const bCountry = textByLocalName(firstElementByLocalName(buyer, "IdFiscaleIVA"), ["IdPaese"]);
+    const bCode = textByLocalName(firstElementByLocalName(buyer, "IdFiscaleIVA"), ["IdCodice"]);
+    buyerVatId = bCode ? `${bCountry}${bCode}` : textByLocalName(buyer, ["CodiceFiscale"]);
+    const bSede = firstElementByLocalName(buyer, "Sede");
+    buyerAddress = [
+      textByLocalName(bSede, ["Indirizzo"]),
+      textByLocalName(bSede, ["CAP"]),
+      textByLocalName(bSede, ["Comune"]),
+      textByLocalName(bSede, ["Nazione"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const datiDoc = firstElementByLocalName(doc, "DatiGeneraliDocumento");
+    currency = textByLocalName(datiDoc, ["Divisa"]) || "EUR";
+    issueDate = normalizeDate(textByLocalName(datiDoc, ["Data"]));
+    invoiceNumber = textByLocalName(datiDoc, ["Numero"]) || "N/A";
+    grossTotal = parseNum(textByLocalName(datiDoc, ["ImportoTotaleDocumento"]));
+
+    const pag = firstElementByLocalName(doc, "DettaglioPagamento");
+    dueDate = normalizeDate(textByLocalName(pag, ["DataScadenzaPagamento"]));
+    iban = textByLocalName(pag, ["IBAN"]);
+    bic = textByLocalName(pag, ["BIC"]);
+
+    for (const r of allElementsByLocalName(doc, "DatiRiepilogo")) {
+      netTotal += parseNum(textByLocalName(r, ["ImponibileImporto"]));
+      taxTotal += parseNum(textByLocalName(r, ["Imposta"]));
+    }
+    if (!grossTotal) grossTotal = Number((netTotal + taxTotal).toFixed(2));
+
+    for (const ln of allElementsByLocalName(doc, "DettaglioLinee")) {
+      const desc = textByLocalName(ln, ["Descrizione"]) || "Articolo";
+      const qty = parseNum(textByLocalName(ln, ["Quantita"])) || 1;
+      const unitPrice = parseNum(textByLocalName(ln, ["PrezzoUnitario"]));
+      const lineTotal = parseNum(textByLocalName(ln, ["PrezzoTotale"])) || Number((qty * unitPrice).toFixed(2));
+      const taxRate = parseNum(textByLocalName(ln, ["AliquotaIVA"]));
+      items.push({ description: desc, quantity: qty, unitPrice: unitPrice || lineTotal / qty, taxRate, lineTotal });
+    }
+  }
+  // 4) Poland KSeF FA(2) / FA(3)
+  else if (rootLocal === "faktura") {
+    format = "ksef-fa3";
+    formatLabel = "Poland KSeF XML FA(3)";
+
+    const p1 = firstElementByLocalName(doc, "Podmiot1");
+    sellerName = textByLocalName(p1, ["Nazwa"]) || sellerName;
+    const sNip = textByLocalName(p1, ["NIP"]);
+    sellerVatId = sNip ? `PL${sNip}` : "";
+    sellerAddress = [textByLocalName(p1, ["AdresL1"]), textByLocalName(p1, ["AdresL2"])].filter(Boolean).join(", ");
+
+    const p2 = firstElementByLocalName(doc, "Podmiot2");
+    buyerName = textByLocalName(p2, ["Nazwa"]) || buyerName;
+    const bNip = textByLocalName(p2, ["NIP"]);
+    buyerVatId = bNip ? `PL${bNip}` : "";
+    buyerAddress = [textByLocalName(p2, ["AdresL1"]), textByLocalName(p2, ["AdresL2"])].filter(Boolean).join(", ");
+
+    const fa = firstElementByLocalName(doc, "Fa");
+    currency = textByLocalName(fa, ["KodWaluty"]) || "PLN";
+    issueDate = normalizeDate(textByLocalName(fa, ["P_1"]));
+    invoiceNumber = textByLocalName(fa, ["P_2"]) || "N/A";
+    dueDate = normalizeDate(textByLocalName(fa, ["Termin"]));
+    netTotal =
+      parseNum(textByLocalName(fa, ["P_13_1"])) +
+      parseNum(textByLocalName(fa, ["P_13_2"])) +
+      parseNum(textByLocalName(fa, ["P_13_3"])) +
+      parseNum(textByLocalName(fa, ["P_13_6_1"]));
+    taxTotal =
+      parseNum(textByLocalName(fa, ["P_14_1"])) +
+      parseNum(textByLocalName(fa, ["P_14_2"])) +
+      parseNum(textByLocalName(fa, ["P_14_3"]));
+    grossTotal = parseNum(textByLocalName(fa, ["P_15"])) || Number((netTotal + taxTotal).toFixed(2));
+    iban = textByLocalName(fa, ["NrRB"]);
+
+    for (const ln of allElementsByLocalName(doc, "FaWiersz")) {
+      const desc = textByLocalName(ln, ["P_7"]) || "Pozycja";
+      const qty = parseNum(textByLocalName(ln, ["P_8B"])) || 1;
+      const unitPrice = parseNum(textByLocalName(ln, ["P_9A", "P_9B"]));
+      const lineTotal = parseNum(textByLocalName(ln, ["P_11"])) || Number((qty * unitPrice).toFixed(2));
+      const taxRate = parseNum(textByLocalName(ln, ["P_12"]));
+      items.push({ description: desc, quantity: qty, unitPrice: unitPrice || lineTotal / qty, taxRate, lineTotal });
+    }
+  } else {
+    throw new Error(`Unsupported XML root <${root?.tagName || "unknown"}>. Supported: EN 16931 CII, UBL 2.1, FatturaPA (.xml/.p7m), KSeF FA(3).`);
+  }
+
+  if (items.length === 0 && grossTotal > 0) {
+    items.push({
+      description: `Invoice ${invoiceNumber} Summary`,
+      quantity: 1,
+      unitPrice: netTotal || grossTotal,
+      taxRate: netTotal > 0 ? Math.round((taxTotal / netTotal) * 100) : 0,
+      lineTotal: netTotal || grossTotal,
+    });
+  }
+
+  const baseInv: Omit<ParsedEuInvoice, "checks" | "complianceScore"> = {
+    id: `inv_${Math.random().toString(36).slice(2, 10)}`,
+    fileName,
+    format,
+    formatLabel,
+    invoiceNumber,
+    issueDate,
+    dueDate: dueDate || issueDate,
+    currency: currency.toUpperCase(),
+    sellerName,
+    sellerAddress,
+    sellerVatId,
+    buyerName,
+    buyerAddress,
+    buyerVatId,
+    iban: iban.replace(/\s+/g, ""),
+    bic,
+    paymentReference,
+    netTotal: Number(netTotal.toFixed(2)),
+    taxTotal: Number(taxTotal.toFixed(2)),
+    grossTotal: Number(grossTotal.toFixed(2)),
+    items,
+    rawXml: xmlString,
+    p7mUnwrapped: Boolean(flags?.p7mUnwrapped),
+    pdfExtracted: Boolean(flags?.pdfExtracted),
+  };
+
+  const { checks, score } = buildComplianceAudit(baseInv);
+  return { ...baseInv, checks, complianceScore: score };
+}
+
+export async function parseDroppedInvoiceFile(file: File): Promise<ParsedEuInvoice> {
+  const lower = file.name.toLowerCase();
+  const buf = new Uint8Array(await file.arrayBuffer());
+
+  if (lower.endsWith(".p7m")) {
+    const xml = unwrapP7mBytesToXml(buf);
+    return parseEuInvoiceXml(xml, file.name, { p7mUnwrapped: true, hintFormat: "fatturapa-p7m" });
+  }
+  if (lower.endsWith(".pdf")) {
+    const xml = extractXmlFromPdfBytes(buf);
+    if (!xml) {
+      throw new Error(`${file.name} does not contain an embedded ZUGFeRD / Factur-X XML attachment.`);
+    }
+    return parseEuInvoiceXml(xml, file.name, { pdfExtracted: true, hintFormat: "zugferd" });
+  }
+
+  const text = new TextDecoder("utf-8", { fatal: false }).decode(buf).trim();
+  return parseEuInvoiceXml(text, file.name);
+}
+
+export function parsedInvoiceToDocumentPayload(inv: ParsedEuInvoice): DocumentPayload {
+  return {
+    mode: "eu-einvoice",
+    euProfile: inv.format === "factur-x" ? "factur-x" : inv.format.startsWith("xrechnung") ? "xrechnung" : "zugferd",
+    docTitle: inv.formatLabel,
+    invoiceNumber: inv.invoiceNumber,
+    issueDate: inv.issueDate,
+    dueDate: inv.dueDate,
+    currency: inv.currency,
+    buyerReference: inv.paymentReference || inv.invoiceNumber,
+    sellerName: inv.sellerName,
+    sellerAddress: inv.sellerAddress,
+    sellerCity: "",
+    sellerPostal: "",
+    sellerCountry: inv.sellerVatId.slice(0, 2) || "DE",
+    sellerVatId: inv.sellerVatId,
+    sellerEmail: "",
+    buyerName: inv.buyerName,
+    buyerAddress: inv.buyerAddress,
+    buyerCity: "",
+    buyerPostal: "",
+    buyerCountry: inv.buyerVatId.slice(0, 2) || "DE",
+    buyerVatId: inv.buyerVatId,
+    iban: inv.iban,
+    bic: inv.bic,
+    bankName: "",
+    paymentNote: inv.paymentReference ? `Reference: ${inv.paymentReference}` : "SEPA Bank Transfer",
+    notes: `Converted 100% locally in browser by DocCraftly (${inv.formatLabel}). Source file: ${inv.fileName}`,
+    items: inv.items.map((it, idx) => ({
+      id: `item_${idx + 1}`,
+      description: it.description,
+      quantity: it.quantity,
+      unitCode: "C62",
+      unitPrice: it.unitPrice,
+      taxRate: it.taxRate,
+      hsCode: "",
+    })),
+    japanRegNumber: "",
+    japanDocType: "invoice",
+    incoterm: "FOB",
+    portOfLoading: "",
+    portOfDischarge: "",
+    countryOfOrigin: inv.sellerVatId.slice(0, 2) || "DE",
+    payslipMode: "receipt",
+    employeeId: "",
+    payPeriod: "",
+    deductions: [],
+  };
+}
+
+function escapeCsvCell(val: string | number): string {
+  const s = String(val ?? "");
+  if (/[",\r\n;]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+export function buildBatchCsv(invoices: ParsedEuInvoice[]): string {
+  const headers = [
+    "IssueDate",
+    "DueDate",
+    "InvoiceNumber",
+    "Format",
+    "SellerName",
+    "SellerVAT",
+    "BuyerName",
+    "BuyerVAT",
+    "Currency",
+    "NetTotal",
+    "VatTotal",
+    "GrossTotal",
+    "IBAN",
+    "ComplianceScore",
+    "SourceFile",
+  ];
+  const rows = invoices.map((i) =>
+    [
+      i.issueDate,
+      i.dueDate,
+      i.invoiceNumber,
+      i.formatLabel,
+      i.sellerName,
+      i.sellerVatId,
+      i.buyerName,
+      i.buyerVatId,
+      i.currency,
+      i.netTotal.toFixed(2),
+      i.taxTotal.toFixed(2),
+      i.grossTotal.toFixed(2),
+      i.iban,
+      `${i.complianceScore}%`,
+      i.fileName,
+    ]
+      .map(escapeCsvCell)
+      .join(",")
+  );
+  return "\uFEFF" + [headers.join(","), ...rows].join("\r\n");
+}
+
+function xmlEsc(v: string | number): string {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** Real Excel SpreadsheetML (.xls) with 2 worksheets: Invoice Ledger + All Line Items */
+export function buildBatchExcelXml(invoices: ParsedEuInvoice[]): string {
+  const summaryRows = invoices
+    .map(
+      (i) => `<Row>
+        <Cell><Data ss:Type="String">${xmlEsc(i.issueDate)}</Data></Cell>
+        <Cell><Data ss:Type="String">${xmlEsc(i.invoiceNumber)}</Data></Cell>
+        <Cell><Data ss:Type="String">${xmlEsc(i.formatLabel)}</Data></Cell>
+        <Cell><Data ss:Type="String">${xmlEsc(i.sellerName)}</Data></Cell>
+        <Cell><Data ss:Type="String">${xmlEsc(i.sellerVatId)}</Data></Cell>
+        <Cell><Data ss:Type="String">${xmlEsc(i.currency)}</Data></Cell>
+        <Cell><Data ss:Type="Number">${i.netTotal.toFixed(2)}</Data></Cell>
+        <Cell><Data ss:Type="Number">${i.taxTotal.toFixed(2)}</Data></Cell>
+        <Cell><Data ss:Type="Number">${i.grossTotal.toFixed(2)}</Data></Cell>
+        <Cell><Data ss:Type="String">${xmlEsc(i.iban)}</Data></Cell>
+        <Cell><Data ss:Type="String">${xmlEsc(i.complianceScore + "%")}</Data></Cell>
+      </Row>`
+    )
+    .join("\n");
+
+  const lineRows = invoices
+    .flatMap((i) =>
+      i.items.map(
+        (it) => `<Row>
+          <Cell><Data ss:Type="String">${xmlEsc(i.invoiceNumber)}</Data></Cell>
+          <Cell><Data ss:Type="String">${xmlEsc(i.sellerName)}</Data></Cell>
+          <Cell><Data ss:Type="String">${xmlEsc(it.description)}</Data></Cell>
+          <Cell><Data ss:Type="Number">${it.quantity}</Data></Cell>
+          <Cell><Data ss:Type="Number">${it.unitPrice.toFixed(2)}</Data></Cell>
+          <Cell><Data ss:Type="Number">${it.taxRate}</Data></Cell>
+          <Cell><Data ss:Type="Number">${it.lineTotal.toFixed(2)}</Data></Cell>
+          <Cell><Data ss:Type="String">${xmlEsc(i.currency)}</Data></Cell>
+        </Row>`
+      )
+    )
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Worksheet ss:Name="Invoice_Ledger">
+    <Table>
+      <Row>
+        <Cell><Data ss:Type="String">Issue Date</Data></Cell>
+        <Cell><Data ss:Type="String">Invoice No</Data></Cell>
+        <Cell><Data ss:Type="String">Standard</Data></Cell>
+        <Cell><Data ss:Type="String">Vendor</Data></Cell>
+        <Cell><Data ss:Type="String">VAT / Tax ID</Data></Cell>
+        <Cell><Data ss:Type="String">Currency</Data></Cell>
+        <Cell><Data ss:Type="String">Net Total</Data></Cell>
+        <Cell><Data ss:Type="String">VAT Total</Data></Cell>
+        <Cell><Data ss:Type="String">Gross Total</Data></Cell>
+        <Cell><Data ss:Type="String">IBAN</Data></Cell>
+        <Cell><Data ss:Type="String">Audit Score</Data></Cell>
+      </Row>
+      ${summaryRows}
+    </Table>
+  </Worksheet>
+  <Worksheet ss:Name="Line_Items">
+    <Table>
+      <Row>
+        <Cell><Data ss:Type="String">Invoice No</Data></Cell>
+        <Cell><Data ss:Type="String">Vendor</Data></Cell>
+        <Cell><Data ss:Type="String">Description</Data></Cell>
+        <Cell><Data ss:Type="String">Qty</Data></Cell>
+        <Cell><Data ss:Type="String">Unit Price</Data></Cell>
+        <Cell><Data ss:Type="String">VAT %</Data></Cell>
+        <Cell><Data ss:Type="String">Line Net</Data></Cell>
+        <Cell><Data ss:Type="String">Currency</Data></Cell>
+      </Row>
+      ${lineRows}
+    </Table>
+  </Worksheet>
+</Workbook>`;
+}
+
+/** Authentic German DATEV EXTF Buchungsstapel CSV (SKR03 default) */
+export function buildDatevExtfCsv(invoices: ParsedEuInvoice[]): string {
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const year = today.slice(0, 4);
+  const metaHeader = `"EXTF";700;21;"Buchungsstapel";13;${today}000000000;;"DC";"";"";10001;10001;${year}0101;4;${year}0101;${year}1231;"DocCraftly E-Rechnung Stapel";"";1;0;0;"EUR";;;;"SKR03";;;;`;
+  const colHeader =
+    "Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Belegfeld 2;Skonto;Buchungstext;EU-Land u. UStID";
+  const rows = invoices.map((inv) => {
+    const grossDe = inv.grossTotal.toFixed(2).replace(".", ",");
+    const parts = inv.issueDate.split("-");
+    const ddmm = parts.length === 3 ? `${parts[2]}${parts[1]}` : "0101";
+    const buKey = inv.taxTotal > 0 ? "9" : "";
+    const text = `${inv.sellerName} ${inv.invoiceNumber}`.replace(/[";\r\n]/g, " ").slice(0, 60);
+    return `${grossDe};"S";"${inv.currency}";;;;4900;70000;${buKey};${ddmm};"${inv.invoiceNumber.slice(0, 36)}";"";;"${text}";"${inv.sellerVatId}"`;
+  });
+  return "\uFEFF" + [metaHeader, colHeader, ...rows].join("\r\n");
+}
+
+/** Authentic French FEC (Fichier des Écritures Comptables) 18-column pipe-delimited export */
+export function buildFrenchFecTxt(invoices: ParsedEuInvoice[]): string {
+  const header =
+    "JournalCode|JournalLib|EcritureNum|EcritureDate|CompteNum|CompteLib|CompAuxNum|CompAuxLib|PieceRef|PieceDate|EcritureLib|Debit|Credit|EcritureLet|DateLet|ValidDate|Montantdevise|Idevise";
+  const lines: string[] = [];
+  invoices.forEach((inv, idx) => {
+    const num = String(idx + 1).padStart(6, "0");
+    const dt = inv.issueDate.replace(/-/g, "");
+    const cleanSeller = inv.sellerName.replace(/[|\r\n]/g, " ").slice(0, 50);
+    const cleanRef = inv.invoiceNumber.replace(/[|\r\n]/g, " ").slice(0, 30);
+    const netFr = inv.netTotal.toFixed(2).replace(".", ",");
+    const vatFr = inv.taxTotal.toFixed(2).replace(".", ",");
+    const grossFr = inv.grossTotal.toFixed(2).replace(".", ",");
+
+    lines.push(`AC|Achats|${num}|${dt}|607000|Achats de prestations|||${cleanRef}|${dt}|${cleanSeller}|${netFr}|0,00|||${dt}||${inv.currency}`);
+    if (inv.taxTotal > 0) {
+      lines.push(`AC|Achats|${num}|${dt}|445660|TVA deductible|||${cleanRef}|${dt}|TVA ${cleanSeller}|${vatFr}|0,00|||${dt}||${inv.currency}`);
+    }
+    lines.push(`AC|Achats|${num}|${dt}|401000|Fournisseurs|${inv.sellerVatId || "F001"}|${cleanSeller}|${cleanRef}|${dt}|${cleanSeller}|0,00|${grossFr}|||${dt}||${inv.currency}`);
+  });
+  return "\uFEFF" + [header, ...lines].join("\r\n");
+}
+
+/** Pure client-side zero-dependency ZIP archive builder (CRC32 + Store entries) */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+export function buildZipArchive(files: Array<{ name: string; bytes: Uint8Array }>): Uint8Array {
+  const enc = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name);
+    const crc = crc32(f.bytes);
+    const size = f.bytes.length;
+
+    const local = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    localParts.push(local, f.bytes);
+
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    centralParts.push(central);
+
+    offset += local.length + size;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+
+  const totalLen = offset + centralSize + eocd.length;
+  const out = new Uint8Array(totalLen);
+  let ptr = 0;
+  for (const p of [...localParts, ...centralParts, eocd]) {
+    out.set(p, ptr);
+    ptr += p.length;
+  }
+  return out;
+}
+
+export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { fileName: string; xml: string } {
+  const num = suffix.padStart(2, "0");
+  if (format === "fatturapa-p7m" || format === "fatturapa-xml") {
+    return {
+      fileName: `IT01234567890_000${num}.${format === "fatturapa-p7m" ? "xml.p7m" : "xml"}`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+  <FatturaElettronicaHeader>
+    <CedentePrestatore>
+      <DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Officina Digitale Milano S.r.l.</Denominazione></Anagrafica></DatiAnagrafici>
+      <Sede><Indirizzo>Via Tortona 31</Indirizzo><CAP>20144</CAP><Comune>Milano</Comune><Nazione>IT</Nazione></Sede>
+    </CedentePrestatore>
+    <CessionarioCommittente>
+      <DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543210</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Studio Architettura Rossi S.a.s.</Denominazione></Anagrafica></DatiAnagrafici>
+      <Sede><Indirizzo>Corso Vittorio Emanuele 12</Indirizzo><CAP>10123</CAP><Comune>Torino</Comune><Nazione>IT</Nazione></Sede>
+    </CessionarioCommittente>
+  </FatturaElettronicaHeader>
+  <FatturaElettronicaBody>
+    <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>2026-12-${num}</Data><Numero>FT-2026/${num}</Numero><ImportoTotaleDocumento>1464.00</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>
+    <DatiBeniServizi>
+      <DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Consulenza tecnica e manutenzione impianti</Descrizione><Quantita>1.00</Quantita><PrezzoUnitario>1200.00</PrezzoUnitario><PrezzoTotale>1200.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+      <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>1200.00</ImponibileImporto><Imposta>264.00</Imposta></DatiRiepilogo>
+    </DatiBeniServizi>
+    <DatiPagamento><DettaglioPagamento><DataScadenzaPagamento>2027-01-${num}</DataScadenzaPagamento><ImportoPagamento>1464.00</ImportoPagamento><IBAN>IT60X0542811101000000123456</IBAN></DettaglioPagamento></DatiPagamento>
+  </FatturaElettronicaBody>
+</p:FatturaElettronica>`,
+    };
+  }
+
+  if (format === "ksef-fa3") {
+    return {
+      fileName: `KSeF_FA3_FV-2026-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+  <Podmiot1><DaneIdentyfikacyjne><NIP>5261040828</NIP><Nazwa>Krakow Tech Logistics Sp. z o.o.</Nazwa></DaneIdentyfikacyjne><Adres><AdresL1>ul. Prosta 20</AdresL1><AdresL2>00-850 Warszawa</AdresL2></Adres></Podmiot1>
+  <Podmiot2><DaneIdentyfikacyjne><NIP>6762481920</NIP><Nazwa>Baltic Retail Partner S.A.</Nazwa></DaneIdentyfikacyjne><Adres><AdresL1>ul. Grunwaldzka 104</AdresL1><AdresL2>80-244 Gdansk</AdresL2></Adres></Podmiot2>
+  <Fa>
+    <KodWaluty>PLN</KodWaluty>
+    <P_1>2026-12-${num}</P_1>
+    <P_2>FV/2026/12/${num}</P_2>
+    <P_13_1>5000.00</P_13_1>
+    <P_14_1>1150.00</P_14_1>
+    <P_15>6150.00</P_15>
+    <FaWiersz><P_7>Uslugi integracji ERP i obslugi magazynowej</P_7><P_8B>1</P_8B><P_9A>5000.00</P_9A><P_11>5000.00</P_11><P_12>23</P_12></FaWiersz>
+    <Platnosc><TerminPlatnosci><Termin>2027-01-${num}</Termin></TerminPlatnosci><RachunekBankowy><NrRB>PL61109010140000071219812874</NrRB></RachunekBankowy></Platnosc>
+  </Fa>
+</Faktura>`,
+    };
+  }
+
+  if (format === "peppol-ubl" || format === "xrechnung-ubl") {
+    const isBe = format === "peppol-ubl";
+    return {
+      fileName: isBe ? `Peppol_BE_INV-2026-${num}.xml` : `XRechnung_UBL_RE-2026-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>${isBe ? "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0" : "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"}</cbc:CustomizationID>
+  <cbc:ID>${isBe ? `BE-2026-${num}` : `XR-2026-${num}`}</cbc:ID>
+  <cbc:IssueDate>2026-12-${num}</cbc:IssueDate>
+  <cbc:DueDate>2027-01-${num}</cbc:DueDate>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty><cac:Party><cac:PostalAddress><cbc:StreetName>${isBe ? "Meir 48" : "Friedrichstrasse 90"}</cbc:StreetName><cbc:CityName>${isBe ? "Antwerpen" : "Berlin"}</cbc:CityName><cbc:PostalZone>${isBe ? "2000" : "10117"}</cbc:PostalZone><cac:Country><cbc:IdentificationCode>${isBe ? "BE" : "DE"}</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>${isBe ? "BE0417497106" : "DE298441203"}</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>${isBe ? "Vlaanderen Cloud Solutions BV" : "RheinWerk Automation GmbH"}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PostalAddress><cbc:StreetName>${isBe ? "Avenue Louise 140" : "Kaufingerstrasse 15"}</cbc:StreetName><cbc:CityName>${isBe ? "Bruxelles" : "Muenchen"}</cbc:CityName><cbc:PostalZone>${isBe ? "1050" : "80331"}</cbc:PostalZone><cac:Country><cbc:IdentificationCode>${isBe ? "BE" : "DE"}</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>${isBe ? "BE0881234567" : "DE129384756"}</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>${isBe ? "Brabant Logistics NV" : "Isar Handel AG"}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
+  <cac:PaymentMeans><cbc:PaymentID>REF-${num}</cbc:PaymentID><cac:PayeeFinancialAccount><cbc:ID>${isBe ? "BE68539007547034" : "DE89370400440532013000"}</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>
+  <cac:TaxTotal><cbc:TaxAmount currencyID="EUR">${isBe ? "378.00" : "342.00"}</cbc:TaxAmount></cac:TaxTotal>
+  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="EUR">1800.00</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="EUR">1800.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="EUR">${isBe ? "2178.00" : "2142.00"}</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="EUR">${isBe ? "2178.00" : "2142.00"}</cbc:PayableAmount></cac:LegalMonetaryTotal>
+  <cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="HUR">15</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="EUR">1800.00</cbc:LineExtensionAmount><cac:Item><cbc:Name>${isBe ? "Peppol ERP Architecture &amp; Support" : "Industrielle Wartung &amp; IT-Service"}</cbc:Name><cac:ClassifiedTaxCategory><cbc:Percent>${isBe ? "21" : "19"}</cbc:Percent></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="EUR">120.00</cbc:PriceAmount></cac:Price></cac:InvoiceLine>
+</Invoice>`,
+    };
+  }
+
+  // Default: EN 16931 CII (Factur-X / ZUGFeRD / XRechnung CII)
+  const isFr = format === "factur-x";
+  return {
+    fileName: isFr ? `Factur-X_FAC-2026-${num}.xml` : `XRechnung_CII_RE-2026-${num}.xml`,
+    xml: `<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>${isFr ? "urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended" : "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"}</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>
+  <rsm:ExchangedDocument><ram:ID>${isFr ? `FAC-2026-${num}` : `RE-2026-${num}`}</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">202612${num}</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:SpecifiedTradeProduct><ram:Name>${isFr ? "Prestation de conseil comptable et audit Factur-X" : "Technische Projektberatung &amp; E-Rechnung Integration"}</ram:Name></ram:SpecifiedTradeProduct>
+      <ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice><ram:ChargeAmount>1200.00</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement>
+      <ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="C62">1</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery>
+      <ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:RateApplicablePercent>${isFr ? "20" : "19"}</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>1200.00</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:ApplicableHeaderTradeAgreement>
+      <ram:SellerTradeParty><ram:Name>${isFr ? "Atelier Lumiere SAS" : "Nordwerk Engineering GmbH"}</ram:Name><ram:PostalTradeAddress><ram:PostcodeCode>${isFr ? "75008" : "10119"}</ram:PostcodeCode><ram:LineOne>${isFr ? "24 Rue du Faubourg Saint-Honore" : "Torstrasse 114"}</ram:LineOne><ram:CityName>${isFr ? "Paris" : "Berlin"}</ram:CityName><ram:CountryID>${isFr ? "FR" : "DE"}</ram:CountryID></ram:PostalTradeAddress><ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">${isFr ? "FR40303265045" : "DE298441203"}</ram:ID></ram:SpecifiedTaxRegistration></ram:SellerTradeParty>
+      <ram:BuyerTradeParty><ram:Name>${isFr ? "Groupe Horizon SARL" : "Alpen Handel Partners AG"}</ram:Name><ram:PostalTradeAddress><ram:PostcodeCode>${isFr ? "69002" : "80539"}</ram:PostcodeCode><ram:LineOne>${isFr ? "18 Place Bellecour" : "Maximilianstrasse 22"}</ram:LineOne><ram:CityName>${isFr ? "Lyon" : "Muenchen"}</ram:CityName><ram:CountryID>${isFr ? "FR" : "DE"}</ram:CountryID></ram:PostalTradeAddress><ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">${isFr ? "FR77812345678" : "DE129384756"}</ram:ID></ram:SpecifiedTaxRegistration></ram:BuyerTradeParty>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:PaymentReference>${isFr ? `FAC-2026-${num}` : `RE-2026-${num}`}</ram:PaymentReference>
+      <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+      <ram:SpecifiedTradeSettlementPaymentMeans><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>${isFr ? "FR7630006000011234567890189" : "DE89370400440532013000"}</ram:IBANID></ram:PayeePartyCreditorFinancialAccount><ram:PayeeSpecifiedCreditorFinancialInstitution><ram:BICID>${isFr ? "AGRIFRPP" : "COBADEFFXXX"}</ram:BICID></ram:PayeeSpecifiedCreditorFinancialInstitution></ram:SpecifiedTradeSettlementPaymentMeans>
+      <ram:SpecifiedTradePaymentTerms><ram:DueDateDateTime><udt:DateTimeString format="102">20261224</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>1200.00</ram:LineTotalAmount><ram:TaxBasisTotalAmount>1200.00</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">${isFr ? "240.00" : "228.00"}</ram:TaxTotalAmount><ram:GrandTotalAmount>${isFr ? "1440.00" : "1428.00"}</ram:GrandTotalAmount><ram:DuePayableAmount>${isFr ? "1440.00" : "1428.00"}</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>`,
+  };
+}

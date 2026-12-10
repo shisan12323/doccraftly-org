@@ -22,24 +22,30 @@ export function SiteFooter() {
           </div>
 
           <div>
-            <h3 className="dc-footer-title">EU &amp; Global Tools</h3>
+            <h3 className="dc-footer-title">EU XML &amp; .P7M Viewers</h3>
             <ul className="dc-footer-list">
-              <li><Link href="/templates/zugferd-invoice-generator">ZUGFeRD 2.3 Generator</Link></li>
-              <li><Link href="/templates/xrechnung-xml-generator">XRechnung 3.0 XML</Link></li>
-              <li><Link href="/templates/factur-x-invoice-maker">Factur-X 2026 Maker</Link></li>
-              <li><Link href="/templates/en-16931-einvoice-validator">EN 16931 Validator</Link></li>
-              <li><Link href="/templates/girocode-sepa-qr-invoice">GiroCode SEPA QR</Link></li>
+              <li><Link href="/xml-invoice-viewer"><span>EU XML Invoice Viewer (EN)</span></Link></li>
+              <li><Link href="/peppol-invoice-viewer"><span>Peppol BIS 3.0 Viewer</span></Link></li>
+              <li><Link href="/ubl-to-pdf"><span>UBL 2.1 to PDF Converter</span></Link></li>
+              <li><Link href="/de/xrechnung-viewer"><span>DE · XRechnung Viewer</span></Link></li>
+              <li><Link href="/de/zugferd-viewer"><span>DE · ZUGFeRD Viewer</span></Link></li>
+              <li><Link href="/fr/lecteur-factur-x"><span>FR · Lecteur Factur-X</span></Link></li>
+              <li><Link href="/it/aprire-file-p7m"><span>IT · Aprire File .P7M</span></Link></li>
+              <li><Link href="/pl/czytnik-ksef-xml"><span>PL · Czytnik KSeF XML</span></Link></li>
+              <li><Link href="/nl/peppol-xml-viewer"><span>NL/BE · Peppol XML Viewer</span></Link></li>
             </ul>
           </div>
 
           <div>
-            <h3 className="dc-footer-title">Japan &amp; Trade</h3>
+            <h3 className="dc-footer-title">Generators &amp; Trade</h3>
             <ul className="dc-footer-list">
-              <li><Link href="/templates/japan-qualified-invoice-maker">Japan Qualified Invoice</Link></li>
-              <li><Link href="/templates/japan-ryoshusho-receipt-generator">Japan Ryoshusho Receipt</Link></li>
-              <li><Link href="/templates/commercial-invoice-export-pdf">Commercial Invoice PDF</Link></li>
-              <li><Link href="/templates/export-packing-list-generator">Export Packing List</Link></li>
-              <li><Link href="/templates/german-lohnabrechnung-payslip">Lohnabrechnung Payslip</Link></li>
+              <li><Link href="/templates/zugferd-invoice-generator"><span>ZUGFeRD 2.3 Generator</span></Link></li>
+              <li><Link href="/templates/xrechnung-xml-generator"><span>XRechnung 3.0 XML</span></Link></li>
+              <li><Link href="/templates/factur-x-invoice-maker"><span>Factur-X 2026 Maker</span></Link></li>
+              <li><Link href="/templates/japan-qualified-invoice-maker"><span>Japan Qualified Invoice</span></Link></li>
+              <li><Link href="/templates/commercial-invoice-export-pdf"><span>Commercial Invoice PDF</span></Link></li>
+              <li><Link href="/templates/export-packing-list-generator"><span>Export Packing List</span></Link></li>
+              <li><Link href="/templates/german-lohnabrechnung-payslip"><span>Lohnabrechnung Payslip</span></Link></li>
             </ul>
           </div>
 

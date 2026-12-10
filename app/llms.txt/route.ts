@@ -1,5 +1,6 @@
 import { SITE_NAME, SITE_TAGLINE, SITE_URL, CONTACT_EMAIL } from "@/lib/site";
 import { DOC_TEMPLATES } from "@/lib/doc-templates";
+import { EU_VIEWER_PAGES } from "@/lib/eu-viewer-pages";
 import { NON_DEFAULT_LOCALES } from "@/lib/i18n";
 
 export async function GET() {
@@ -18,6 +19,9 @@ export async function GET() {
     `- [About DocCraftly](${SITE_URL}/about)`,
     `- [Contact Support](${SITE_URL}/contact)`,
     ...NON_DEFAULT_LOCALES.map((loc) => `- [Localized Workbench (${loc.toUpperCase()})](${SITE_URL}/${loc})`),
+    "",
+    `## 13 European Browser-Local XML & .P7M Invoice Viewers (6 Languages)`,
+    ...EU_VIEWER_PAGES.map((v) => `- [${v.h1}](${SITE_URL}${v.path}): ${v.metaDescription}`),
     "",
     `## 28 Compliance Document Templates`,
     ...DOC_TEMPLATES.map((t) => `- [${t.h1}](${SITE_URL}/templates/${t.slug}): ${t.metaDescription}`),

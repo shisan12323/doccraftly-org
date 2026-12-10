@@ -1,5 +1,6 @@
 import { SITE_NAME, SITE_TAGLINE, SITE_URL, CONTACT_EMAIL } from "@/lib/site";
 import { DOC_TEMPLATES } from "@/lib/doc-templates";
+import { EU_VIEWER_PAGES } from "@/lib/eu-viewer-pages";
 import { CREDIT_PACKS } from "@/lib/credits";
 
 export async function GET() {
@@ -16,6 +17,13 @@ export async function GET() {
     "3. Japan Qualified Invoice (Tekikaku Seikyusho / Ryoshusho): validates T+13-digit NTA registration numbers and splits 8% reduced and 10% standard consumption tax automatically.",
     "4. Commercial Invoice & Export Packing List: HS tariff codes, Incoterms 2020 (FOB/CIF/DDP/EXW/DAP), gross/net weights, carton counts, multi-currency totals.",
     "5. Receipt & Payslip (Rechnung, Lohnabrechnung, Kyuyo Meisai, Sales & Rent Receipts): earnings, statutory deductions, net payable.",
+    "6. European 5-Country Zero-Upload XML & .P7M Invoice Viewer + Batch Aggregator: parses German XRechnung 3.0 & ZUGFeRD 2.3, French Factur-X, Italian FatturaPA (.xml & signed .xml.p7m), Polish KSeF FA(2)/FA(3), and Belgian/Dutch Peppol BIS 3.0 UBL 2.1 locally in the browser with one-click A4 PDF, Excel (.xls), DATEV EXTF CSV, French FEC 18-column, and renamed clean PDF ZIP batch exports.",
+    "",
+    "## European XML & .P7M Viewer Pages (13 Routes across EN/DE/FR/IT/PL/NL)",
+    ...EU_VIEWER_PAGES.map(
+      (v) =>
+        `### ${v.h1}\nURL: ${SITE_URL}${v.path}\nLocale: ${v.locale.toUpperCase()} | Standard: ${v.standardLabel}\nSummary: ${v.lead}\n`
+    ),
     "",
     "## One-Time Credit Packs (No Subscriptions)",
     ...CREDIT_PACKS.map((p) => `- ${p.name}: $${p.priceUsd} USD for ${p.credits} clean unwatermarked exports (${p.description})`),

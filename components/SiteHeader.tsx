@@ -25,6 +25,34 @@ const DOC_NAV_LINKS: [string, string][] = [
   ["/templates/kleinunternehmer-rechnung-19-ustg", "Kleinunternehmer §19 UStG Invoice"],
 ];
 
+const EU_VIEWER_NAV_LINKS: [string, string][] = [
+  ["/xml-invoice-viewer", "EN · EU XML Invoice Viewer & Batch"],
+  ["/peppol-invoice-viewer", "EN · Peppol BIS 3.0 Viewer"],
+  ["/ubl-to-pdf", "EN · UBL 2.1 XML to PDF & ZIP"],
+  ["/de/xrechnung-viewer", "DE · XRechnung 3.0 Viewer"],
+  ["/de/xrechnung-in-pdf-umwandeln", "DE · XRechnung in PDF umwandeln"],
+  ["/de/zugferd-viewer", "DE · ZUGFeRD 2.3 Viewer"],
+  ["/fr/lecteur-factur-x", "FR · Lecteur Factur-X (FEC)"],
+  ["/fr/convertir-factur-x-en-pdf", "FR · Convertir Factur-X en PDF"],
+  ["/it/aprire-file-p7m", "IT · Aprire File .P7M (FatturaPA)"],
+  ["/it/fattura-elettronica-xml-pdf", "IT · Fattura Elettronica XML → PDF"],
+  ["/pl/czytnik-ksef-xml", "PL · Czytnik KSeF XML FA(3)"],
+  ["/pl/ksef-xml-do-pdf", "PL · KSeF XML do PDF & ZIP"],
+  ["/nl/peppol-xml-viewer", "NL/BE · Peppol BIS 3.0 XML Viewer"],
+];
+
+const VIEWER_NAV_LINKS: [string, string][] = [
+  ["/xml-invoice-viewer", "EU XML & .P7M Invoice Viewer (EN)"],
+  ["/peppol-invoice-viewer", "Peppol BIS 3.0 UBL Viewer (EN)"],
+  ["/ubl-to-pdf", "UBL 2.1 XML to PDF Converter (EN)"],
+  ["/de/xrechnung-viewer", "DE · XRechnung 3.0 Viewer & DATEV"],
+  ["/de/zugferd-viewer", "DE · ZUGFeRD 2.3 PDF/A-3 Viewer"],
+  ["/fr/lecteur-factur-x", "FR · Lecteur Factur-X & Export FEC"],
+  ["/it/aprire-file-p7m", "IT · Aprire File .P7M (FatturaPA)"],
+  ["/pl/czytnik-ksef-xml", "PL · Czytnik KSeF XML FA(2)/FA(3)"],
+  ["/nl/peppol-xml-viewer", "NL/BE · Peppol XML Viewer"],
+];
+
 export function SiteHeader() {
   const pathname = usePathname() || "/";
   const router = useRouter();
@@ -76,6 +104,19 @@ export function SiteHeader() {
           <Link href="/" className="dc-nav-link">
             <span>{t.navWorkbench}</span>
           </Link>
+          <details style={{ position: "relative" }}>
+            <summary className="dc-nav-link" style={{ listStyle: "none" }}>
+              <span>EU XML Viewers</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </summary>
+            <div className="dc-dropdown-panel">
+              {EU_VIEWER_NAV_LINKS.map(([href, label]) => (
+                <Link key={href} href={href} className="dc-dropdown-item">
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </div>
+          </details>
           <details style={{ position: "relative" }}>
             <summary className="dc-nav-link" style={{ listStyle: "none" }}>
               <span>E-Invoice &amp; Docs</span>
@@ -154,6 +195,14 @@ export function SiteHeader() {
               <Link href="/library" className="dc-mobile-link" onClick={() => setMenuOpen(false)}>
                 {t.navLibrary}
               </Link>
+            </div>
+            <div className="dc-mobile-subhead">EU Zero-Upload XML &amp; .P7M Viewers</div>
+            <div className="dc-mobile-sublinks">
+              {EU_VIEWER_NAV_LINKS.slice(0, 8).map(([href, label]) => (
+                <Link key={href} href={href} className="dc-mobile-sublink" onClick={() => setMenuOpen(false)}>
+                  <span>{label}</span>
+                </Link>
+              ))}
             </div>
             <div className="dc-mobile-subhead">Popular E-Invoice &amp; Compliance Tools</div>
             <div className="dc-mobile-sublinks">
