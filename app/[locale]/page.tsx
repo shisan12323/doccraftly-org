@@ -29,6 +29,7 @@ export async function generateMetadata({
     alternates: {
       canonical: url,
       languages: {
+        "x-default": SITE_URL,
         en: SITE_URL,
         ...Object.fromEntries(NON_DEFAULT_LOCALES.map((loc) => [loc, `${SITE_URL}/${loc}`])),
       },
@@ -57,9 +58,31 @@ export default async function LocalizedHomePage({
   return (
     <div className="dc-container" lang={meta.htmlLang}>
       <section className="dc-hero">
-        <div className="dc-hero-badge">{meta.heroBadge}</div>
+        <div className="dc-hero-badge" style={{ whiteSpace: "normal", lineHeight: 1.4 }}>{meta.heroBadge}</div>
         <h1 className="dc-hero-title">{meta.heroTitle}</h1>
         <p className="dc-hero-lead">{meta.heroSubtitle}</p>
+        {meta.featuredViewerPath && meta.featuredViewerLabel && (
+          <div style={{ marginTop: 14 }}>
+            <Link
+              href={meta.featuredViewerPath}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "10px 18px",
+                borderRadius: 10,
+                background: "#1d4ed8",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: "0.92rem",
+                textDecoration: "none",
+              }}
+            >
+              <span>{meta.featuredViewerLabel}</span>
+              <ArrowRight size={15} />
+            </Link>
+          </div>
+        )}
       </section>
 
       <DocumentWorkbench initialPayload={initialPayload} templateSlug={defaultTemplate?.slug} />

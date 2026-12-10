@@ -9,6 +9,11 @@ export type EuInvoiceFormat =
   | "fatturapa-p7m"
   | "ksef-fa3"
   | "peppol-ubl"
+  | "facturae-es"
+  | "ehf-no"
+  | "oioubl-dk"
+  | "peppol-se"
+  | "finvoice-fi"
   | "generic-xml";
 
 export interface ParsedLineItem {
@@ -480,6 +485,67 @@ function buildComplianceAudit(inv: Omit<ParsedEuInvoice, "checks" | "complianceS
         detail: `Structured Peppol ID detected (${inv.peppolEndpointId}).`,
       });
     }
+  } else if (inv.format === "facturae-es") {
+    const cleanEs = (inv.sellerVatId || "").replace(/^ES/i, "").replace(/[\s-]/g, "");
+    const esOk = /^[A-Z0-9]\d{7}[A-Z0-9]$/i.test(cleanEs);
+    checks.push({
+      code: "ES-NIF",
+      severity: esOk ? "pass" : "warn",
+      label: "Spain Facturae NIF / CIF (RD 1619/2012)",
+      detail: esOk
+        ? `Valid Spanish TaxIdentificationNumber: ${inv.sellerVatId}.`
+        : `Verify Spanish NIF/CIF format (${inv.sellerVatId || "missing"}).`,
+    });
+  } else if (inv.format === "ehf-no") {
+    const digits = (inv.sellerVatId || "").replace(/[^0-9]/g, "");
+    let noValid = false;
+    if (digits.length === 9) {
+      const w = [3, 2, 7, 6, 5, 4, 3, 2];
+      const sum = w.reduce((acc, wi, idx) => acc + wi * Number(digits[idx]), 0);
+      const rem = 11 - (sum % 11);
+      const check = rem === 11 ? 0 : rem;
+      noValid = check !== 10 && check === Number(digits[8]);
+    }
+    checks.push({
+      code: "NO-ORG",
+      severity: noValid ? "pass" : "warn",
+      label: "Norway EHF 3.0 Org.nr (Mod-11) & MVA",
+      detail: noValid
+        ? `${inv.sellerVatId} passes Norwegian 9-digit Org.nr Mod-11 check.`
+        : `${inv.sellerVatId || "Missing"} — verify Norwegian Org.nr (9 digits + MVA).`,
+    });
+  } else if (inv.format === "oioubl-dk") {
+    const dkDigits = (inv.sellerVatId || "").replace(/[^0-9]/g, "");
+    const dkOk = dkDigits.length === 8;
+    checks.push({
+      code: "DK-CVR",
+      severity: dkOk ? "pass" : "warn",
+      label: "Denmark OIOUBL / NemHandel CVR-nummer",
+      detail: dkOk
+        ? `Valid 8-digit Danish CVR detected (${inv.sellerVatId}).`
+        : `Verify 8-digit Danish CVR-nummer (${inv.sellerVatId || "missing"}).`,
+    });
+  } else if (inv.format === "peppol-se") {
+    const seOk = /^SE\d{12}$/i.test((inv.sellerVatId || "").replace(/[\s-]/g, ""));
+    checks.push({
+      code: "SE-MOMS",
+      severity: seOk ? "pass" : "warn",
+      label: "Sweden Peppol BIS 3.0 Momsreg.nr",
+      detail: seOk
+        ? `Valid Swedish VAT ID (${inv.sellerVatId}) — SE + 10-digit Org.nr + 01.`
+        : `Verify Swedish Momsreg.nr format SE999999999901 (${inv.sellerVatId || "missing"}).`,
+    });
+  } else if (inv.format === "finvoice-fi") {
+    const fiClean = (inv.sellerVatId || "").replace(/^FI/i, "").replace(/[\s-]/g, "");
+    const fiOk = /^\d{8}$/.test(fiClean);
+    checks.push({
+      code: "FI-YTUNNUS",
+      severity: fiOk ? "pass" : "warn",
+      label: "Finland Finvoice 3.0 Y-tunnus / ALV-numero",
+      detail: fiOk
+        ? `Valid Finnish Business ID / ALV (${inv.sellerVatId}) — Finvoice 3.0 ready.`
+        : `Verify Finnish Y-tunnus / FI + 8 digits (${inv.sellerVatId || "missing"}).`,
+    });
   }
 
   // 4. Seller VAT / Tax ID presence (BT-31)
@@ -674,6 +740,15 @@ export function parseEuInvoiceXml(
     if (custId.includes("xrechnung")) {
       format = "xrechnung-ubl";
       formatLabel = "XRechnung 3.0 UBL (EN 16931)";
+    } else if (custId.includes("ehf") || flags?.hintFormat === "ehf-no") {
+      format = "ehf-no";
+      formatLabel = "Norway EHF 3.0 (Peppol BIS 3.0 UBL)";
+    } else if (custId.includes("oioubl") || flags?.hintFormat === "oioubl-dk") {
+      format = "oioubl-dk";
+      formatLabel = "Denmark OIOUBL / NemHandel (UBL 2.1)";
+    } else if (flags?.hintFormat === "peppol-se") {
+      format = "peppol-se";
+      formatLabel = "Sweden Peppol BIS 3.0 / Svefaktura";
     } else if (custId.includes("peppol") || custId.includes("billing:3.0")) {
       format = "peppol-ubl";
       formatLabel = "Peppol BIS Billing 3.0 (UBL 2.1)";
@@ -850,8 +925,119 @@ export function parseEuInvoiceXml(
       const taxRate = parseNum(textByLocalName(ln, ["P_12"]));
       items.push({ description: desc, quantity: qty, unitPrice: unitPrice || lineTotal / qty, taxRate, lineTotal });
     }
+  }
+  // 5) Spain Facturae 3.2.x XML
+  else if (rootLocal.includes("facturae")) {
+    format = "facturae-es";
+    formatLabel = "Spain Facturae 3.2.2 XML (FACe / AEAT)";
+    specUrn = textByLocalName(doc, ["SchemaVersion"]) || "Facturae 3.2.2";
+
+    const sellerParty = firstElementByLocalName(doc, "SellerParty");
+    sellerName = textByLocalName(sellerParty, ["CorporateName", "Name"]) || sellerName;
+    sellerVatId = textByLocalName(sellerParty, ["TaxIdentificationNumber"]);
+    const sAddr = firstElementByLocalName(sellerParty, "AddressInSpain") || sellerParty;
+    sellerAddress = [
+      textByLocalName(sAddr, ["Address"]),
+      textByLocalName(sAddr, ["PostCode"]),
+      textByLocalName(sAddr, ["Town"]),
+      textByLocalName(sAddr, ["CountryCode"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const buyerParty = firstElementByLocalName(doc, "BuyerParty");
+    buyerName = textByLocalName(buyerParty, ["CorporateName", "Name"]) || buyerName;
+    buyerVatId = textByLocalName(buyerParty, ["TaxIdentificationNumber"]);
+    const bAddr = firstElementByLocalName(buyerParty, "AddressInSpain") || buyerParty;
+    buyerAddress = [
+      textByLocalName(bAddr, ["Address"]),
+      textByLocalName(bAddr, ["PostCode"]),
+      textByLocalName(bAddr, ["Town"]),
+      textByLocalName(bAddr, ["CountryCode"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const invHeader = firstElementByLocalName(doc, "InvoiceHeader");
+    const invSeries = textByLocalName(invHeader, ["InvoiceSeriesCode"]);
+    const invNum = textByLocalName(invHeader, ["InvoiceNumber"]);
+    invoiceNumber = invSeries && invNum ? `${invSeries}-${invNum}` : invNum || "N/A";
+
+    const issueData = firstElementByLocalName(doc, "InvoiceIssueData");
+    issueDate = normalizeDate(textByLocalName(issueData, ["IssueDate"]));
+    currency = textByLocalName(issueData, ["InvoiceCurrencyCode"]) || "EUR";
+
+    const inst = firstElementByLocalName(doc, "Installment");
+    dueDate = normalizeDate(textByLocalName(inst, ["InstallmentDueDate"]));
+    iban = textByLocalName(doc, ["IBAN"]);
+    bic = textByLocalName(doc, ["BIC"]);
+
+    const totals = firstElementByLocalName(doc, "InvoiceTotals");
+    netTotal = parseNum(textByLocalName(totals, ["TotalGrossAmountBeforeTaxes", "TotalGrossAmount"]));
+    taxTotal = parseNum(textByLocalName(totals, ["TotalTaxOutputs"]));
+    grossTotal = parseNum(textByLocalName(totals, ["InvoiceTotal", "TotalOutstandingAmount"])) || Number((netTotal + taxTotal).toFixed(2));
+
+    for (const ln of allElementsByLocalName(doc, "InvoiceLine")) {
+      const desc = textByLocalName(ln, ["ItemDescription"]) || "Concepto";
+      const qty = parseNum(textByLocalName(ln, ["Quantity"])) || 1;
+      const unitPrice = parseNum(textByLocalName(ln, ["UnitPriceWithoutTax"]));
+      const lineTotal = parseNum(textByLocalName(ln, ["GrossAmount", "TotalCost"])) || Number((qty * unitPrice).toFixed(2));
+      const taxRate = parseNum(textByLocalName(ln, ["TaxRate"]));
+      items.push({ description: desc, quantity: qty, unitPrice: unitPrice || lineTotal / qty, taxRate, lineTotal });
+    }
+  }
+  // 6) Finland Finvoice 3.0 XML
+  else if (rootLocal.includes("finvoice")) {
+    format = "finvoice-fi";
+    formatLabel = "Finland Finvoice 3.0 XML (EN 16931)";
+    specUrn = root?.getAttribute("Version") ? `Finvoice ${root.getAttribute("Version")}` : "Finvoice 3.0";
+
+    const seller = firstElementByLocalName(doc, "SellerPartyDetails");
+    sellerName = textByLocalName(seller, ["SellerOrganisationName"]) || sellerName;
+    sellerVatId = textByLocalName(seller, ["SellerOrganisationTaxCode", "SellerPartyIdentifier"]);
+    sellerAddress = [
+      textByLocalName(seller, ["SellerStreetName"]),
+      textByLocalName(seller, ["SellerPostCodeIdentifier"]),
+      textByLocalName(seller, ["SellerTownName"]),
+      textByLocalName(seller, ["CountryCode"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const buyer = firstElementByLocalName(doc, "BuyerPartyDetails");
+    buyerName = textByLocalName(buyer, ["BuyerOrganisationName"]) || buyerName;
+    buyerVatId = textByLocalName(buyer, ["BuyerOrganisationTaxCode", "BuyerPartyIdentifier"]);
+    buyerAddress = [
+      textByLocalName(buyer, ["BuyerStreetName"]),
+      textByLocalName(buyer, ["BuyerPostCodeIdentifier"]),
+      textByLocalName(buyer, ["BuyerTownName"]),
+      textByLocalName(buyer, ["CountryCode"]),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const details = firstElementByLocalName(doc, "InvoiceDetails");
+    invoiceNumber = textByLocalName(details, ["InvoiceNumber"]) || "N/A";
+    issueDate = normalizeDate(textByLocalName(details, ["InvoiceDate"]));
+    dueDate = normalizeDate(textByLocalName(details, ["InvoiceDueDate"]));
+    currency = details?.querySelector("InvoiceTotalVatIncludedAmount")?.getAttribute("AmountCurrencyIdentifier") || "EUR";
+    netTotal = parseNum(textByLocalName(details, ["InvoiceTotalVatExcludedAmount"]));
+    taxTotal = parseNum(textByLocalName(details, ["InvoiceTotalVatAmount"]));
+    grossTotal = parseNum(textByLocalName(details, ["InvoiceTotalVatIncludedAmount"])) || Number((netTotal + taxTotal).toFixed(2));
+    paymentReference = textByLocalName(doc, ["EpiRemittanceInfoIdentifier"]);
+    iban = textByLocalName(doc, ["SellerAccountID", "EpiAccountID"]);
+    bic = textByLocalName(doc, ["SellerBic", "EpiBfiIdentifier"]);
+
+    for (const ln of allElementsByLocalName(doc, "InvoiceRow")) {
+      const desc = textByLocalName(ln, ["ArticleName", "RowFreeText"]) || "Rivi";
+      const qty = parseNum(textByLocalName(ln, ["InvoicedQuantity", "DeliveredQuantity"])) || 1;
+      const unitPrice = parseNum(textByLocalName(ln, ["UnitPriceAmount"]));
+      const lineTotal = parseNum(textByLocalName(ln, ["RowVatExcludedAmount", "RowAmount"])) || Number((qty * unitPrice).toFixed(2));
+      const taxRate = parseNum(textByLocalName(ln, ["RowVatRatePercent"]));
+      items.push({ description: desc, quantity: qty, unitPrice: unitPrice || lineTotal / qty, taxRate, lineTotal });
+    }
   } else {
-    throw new Error(`Unsupported XML root <${root?.tagName || "unknown"}>. Supported: EN 16931 CII, UBL 2.1, FatturaPA (.xml/.p7m), KSeF FA(3).`);
+    throw new Error(`Unsupported XML root <${root?.tagName || "unknown"}>. Supported: EN 16931 CII, UBL 2.1 (XRechnung, Peppol, EHF, OIOUBL), Facturae, Finvoice, FatturaPA (.xml/.p7m), KSeF FA(3).`);
   }
 
   if (items.length === 0 && grossTotal > 0) {
@@ -1269,6 +1455,140 @@ export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { 
     <Platnosc><TerminPlatnosci><Termin>2027-01-${num}</Termin></TerminPlatnosci><RachunekBankowy><NrRB>PL61109010140000071219812874</NrRB></RachunekBankowy></Platnosc>
   </Fa>
 </Faktura>`,
+    };
+  }
+
+  if (format === "facturae-es") {
+    return {
+      fileName: `Facturae_ES_F2026-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<fe:Facturae xmlns:fe="http://www.facturae.gob.es/formato/Versiones/Facturaev3_2_2.xml">
+  <FileHeader><SchemaVersion>3.2.2</SchemaVersion><Modality>I</Modality><InvoiceIssuerType>EM</InvoiceIssuerType></FileHeader>
+  <Parties>
+    <SellerParty><TaxIdentification><TaxIdentificationNumber>ESB84920145</TaxIdentificationNumber></TaxIdentification><LegalEntity><CorporateName>Soluciones Digitales Iberica S.L.</CorporateName><AddressInSpain><Address>Calle de Alcala 142</Address><PostCode>28009</PostCode><Town>Madrid</Town><CountryCode>ESP</CountryCode></AddressInSpain></LegalEntity></SellerParty>
+    <BuyerParty><TaxIdentification><TaxIdentificationNumber>ESA28015865</TaxIdentificationNumber></TaxIdentification><LegalEntity><CorporateName>Logistica Mediterranea S.A.</CorporateName><AddressInSpain><Address>Av. Diagonal 405</Address><PostCode>08008</PostCode><Town>Barcelona</Town><CountryCode>ESP</CountryCode></AddressInSpain></LegalEntity></BuyerParty>
+  </Parties>
+  <Invoices><Invoice>
+    <InvoiceHeader><InvoiceNumber>2026${num}</InvoiceNumber><InvoiceSeriesCode>F</InvoiceSeriesCode></InvoiceHeader>
+    <InvoiceIssueData><IssueDate>2026-12-${num}</IssueDate><InvoiceCurrencyCode>EUR</InvoiceCurrencyCode></InvoiceIssueData>
+    <InvoiceTotals><TotalGrossAmount>1500.00</TotalGrossAmount><TotalGrossAmountBeforeTaxes>1500.00</TotalGrossAmountBeforeTaxes><TotalTaxOutputs>315.00</TotalTaxOutputs><InvoiceTotal>1815.00</InvoiceTotal><TotalOutstandingAmount>1815.00</TotalOutstandingAmount></InvoiceTotals>
+    <Items><InvoiceLine><ItemDescription>Consultoria ERP y adaptacion VeriFactu</ItemDescription><Quantity>1.00</Quantity><UnitPriceWithoutTax>1500.00</UnitPriceWithoutTax><GrossAmount>1500.00</GrossAmount><TaxesOutputs><Tax><TaxRate>21.00</TaxRate></Tax></TaxesOutputs></InvoiceLine></Items>
+    <PaymentDetails><Installment><InstallmentDueDate>2027-01-${num}</InstallmentDueDate><AccountToBeCredited><IBAN>ES9121000418450200051332</IBAN><BIC>CAIXESBBXXX</BIC></AccountToBeCredited></Installment></PaymentDetails>
+  </Invoice></Invoices>
+</fe:Facturae>`,
+    };
+  }
+
+  if (format === "finvoice-fi") {
+    return {
+      fileName: `Finvoice_FI_2026-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<Finvoice Version="3.0">
+  <SellerPartyDetails><SellerPartyIdentifier>2849102-4</SellerPartyIdentifier><SellerOrganisationName>Pohjola Pilvipalvelut Oy</SellerOrganisationName><SellerOrganisationTaxCode>FI28491024</SellerOrganisationTaxCode><SellerPostalAddressDetails><SellerStreetName>Mannerheimintie 20</SellerStreetName><SellerTownName>Helsinki</SellerTownName><SellerPostCodeIdentifier>00100</SellerPostCodeIdentifier><CountryCode>FI</CountryCode></SellerPostalAddressDetails></SellerPartyDetails>
+  <SellerInformationDetails><SellerAccountDetails><SellerAccountID IdentificationSchemeName="IBAN">FI2112345600000785</SellerAccountID><SellerBic IdentificationSchemeName="BIC">NDEAFIHH</SellerBic></SellerAccountDetails></SellerInformationDetails>
+  <BuyerPartyDetails><BuyerPartyIdentifier>1938472-1</BuyerPartyIdentifier><BuyerOrganisationName>Kallio Rakennus Oy</BuyerOrganisationName><BuyerOrganisationTaxCode>FI19384721</BuyerOrganisationTaxCode><BuyerPostalAddressDetails><BuyerStreetName>Aleksanterinkatu 15</BuyerStreetName><BuyerTownName>Tampere</BuyerTownName><BuyerPostCodeIdentifier>33100</BuyerPostCodeIdentifier><CountryCode>FI</CountryCode></BuyerPostalAddressDetails></BuyerPartyDetails>
+  <InvoiceDetails><InvoiceNumber>FV-2026-${num}</InvoiceNumber><InvoiceDate Format="CCYYMMDD">202612${num}</InvoiceDate><InvoiceDueDate Format="CCYYMMDD">202701${num}</InvoiceDueDate><InvoiceTotalVatExcludedAmount AmountCurrencyIdentifier="EUR">2000,00</InvoiceTotalVatExcludedAmount><InvoiceTotalVatAmount AmountCurrencyIdentifier="EUR">510,00</InvoiceTotalVatAmount><InvoiceTotalVatIncludedAmount AmountCurrencyIdentifier="EUR">2510,00</InvoiceTotalVatIncludedAmount></InvoiceDetails>
+  <InvoiceRow><ArticleName>Pilviarkkitehtuuri ja Finvoice-integraatio</ArticleName><InvoicedQuantity>1</InvoicedQuantity><UnitPriceAmount>2000,00</UnitPriceAmount><RowVatRatePercent>25,50</RowVatRatePercent><RowVatExcludedAmount>2000,00</RowVatExcludedAmount></InvoiceRow>
+  <EpiDetails><EpiPaymentInstructionDetails><EpiRemittanceInfoIdentifier>20260000${num}5</EpiRemittanceInfoIdentifier></EpiPaymentInstructionDetails></EpiDetails>
+</Finvoice>`,
+    };
+  }
+
+  if (format === "ehf-no" || format === "oioubl-dk" || format === "peppol-se") {
+    const cfg =
+      format === "ehf-no"
+        ? {
+            file: `EHF3_NO_2026-${num}.xml`,
+            urn: "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0#conformant#urn:fdc:anskaffelser.no:2019:ehf:billing:3.0",
+            id: `EHF-2026-${num}`,
+            cur: "NOK",
+            sName: "Fjord Teknisk Konsult AS",
+            sStreet: "Karl Johans gate 22",
+            sCity: "Oslo",
+            sZip: "0159",
+            sCountry: "NO",
+            sVat: "NO999888777MVA",
+            bName: "Bergen Industri Partner AS",
+            bStreet: "Bryggen 14",
+            bCity: "Bergen",
+            bZip: "5003",
+            bCountry: "NO",
+            bVat: "NO912345678MVA",
+            iban: "NO9386011117947",
+            payRef: `KID 00002026${num}7`,
+            net: "16000.00",
+            tax: "4000.00",
+            gross: "20000.00",
+            rate: "25",
+            desc: "Systemintegrasjon og EHF 3.0 regnskapsoppsett",
+          }
+        : format === "oioubl-dk"
+        ? {
+            file: `OIOUBL_DK_2026-${num}.xml`,
+            urn: "OIOUBL-2.1#urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            id: `OIO-2026-${num}`,
+            cur: "DKK",
+            sName: "Nordhavn Digital ApS",
+            sStreet: "Bredgade 45",
+            sCity: "København K",
+            sZip: "1260",
+            sCountry: "DK",
+            sVat: "DK31829405",
+            bName: "Aarhus Logistik A/S",
+            bStreet: "Søndergade 18",
+            bCity: "Aarhus C",
+            bZip: "8000",
+            bCountry: "DK",
+            bVat: "DK27481920",
+            iban: "DK5000400440116243",
+            payRef: `FIK +71<0000002026${num}+81234567<`,
+            net: "12000.00",
+            tax: "3000.00",
+            gross: "15000.00",
+            rate: "25",
+            desc: "NemHandel OIOUBL rådgivning og ERP-opsætning",
+          }
+        : {
+            file: `Peppol_SE_2026-${num}.xml`,
+            urn: "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            id: `SE-2026-${num}`,
+            cur: "SEK",
+            sName: "Svea Molntjänster AB",
+            sStreet: "Kungsgatan 44",
+            sCity: "Stockholm",
+            sZip: "11135",
+            sCountry: "SE",
+            sVat: "SE556703748501",
+            bName: "Göteborg Teknik Partner AB",
+            bStreet: "Avenyn 21",
+            bCity: "Göteborg",
+            bZip: "41136",
+            bCountry: "SE",
+            bVat: "SE556812940201",
+            iban: "SE4550000000058398257466",
+            payRef: `OCR 202612${num}4`,
+            net: "18000.00",
+            tax: "4500.00",
+            gross: "22500.00",
+            rate: "25",
+            desc: "Peppol BIS 3.0 integration och ekonomistöd",
+          };
+    return {
+      fileName: cfg.file,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>${cfg.urn}</cbc:CustomizationID>
+  <cbc:ID>${cfg.id}</cbc:ID>
+  <cbc:IssueDate>2026-12-${num}</cbc:IssueDate>
+  <cbc:DueDate>2027-01-${num}</cbc:DueDate>
+  <cbc:DocumentCurrencyCode>${cfg.cur}</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty><cac:Party><cac:PostalAddress><cbc:StreetName>${cfg.sStreet}</cbc:StreetName><cbc:CityName>${cfg.sCity}</cbc:CityName><cbc:PostalZone>${cfg.sZip}</cbc:PostalZone><cac:Country><cbc:IdentificationCode>${cfg.sCountry}</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>${cfg.sVat}</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>${cfg.sName}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PostalAddress><cbc:StreetName>${cfg.bStreet}</cbc:StreetName><cbc:CityName>${cfg.bCity}</cbc:CityName><cbc:PostalZone>${cfg.bZip}</cbc:PostalZone><cac:Country><cbc:IdentificationCode>${cfg.bCountry}</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>${cfg.bVat}</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>${cfg.bName}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
+  <cac:PaymentMeans><cbc:PaymentID>${cfg.payRef}</cbc:PaymentID><cac:PayeeFinancialAccount><cbc:ID>${cfg.iban}</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>
+  <cac:TaxTotal><cbc:TaxAmount currencyID="${cfg.cur}">${cfg.tax}</cbc:TaxAmount></cac:TaxTotal>
+  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="${cfg.cur}">${cfg.net}</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="${cfg.cur}">${cfg.net}</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="${cfg.cur}">${cfg.gross}</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="${cfg.cur}">${cfg.gross}</cbc:PayableAmount></cac:LegalMonetaryTotal>
+  <cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="HUR">10</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="${cfg.cur}">${cfg.net}</cbc:LineExtensionAmount><cac:Item><cbc:Name>${cfg.desc}</cbc:Name><cac:ClassifiedTaxCategory><cbc:Percent>${cfg.rate}</cbc:Percent></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="${cfg.cur}">${(Number(cfg.net) / 10).toFixed(2)}</cbc:PriceAmount></cac:Price></cac:InvoiceLine>
+</Invoice>`,
     };
   }
 

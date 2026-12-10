@@ -1,7 +1,7 @@
 import type { DocTemplateDefinition } from "@/lib/doc-templates";
 
 export interface DocRichContent {
-  layoutVariant: 0 | 1 | 2;
+  layoutVariant: 0 | 1 | 2 | 3 | 4;
   coreKeyword: string;
   trustBadges: [string, string, string, string];
   whyHeading: string;
@@ -319,7 +319,7 @@ const CATEGORY_DATA: Record<
 export function getDocRichContent(tpl: DocTemplateDefinition, index: number): DocRichContent {
   const coreKeyword = tpl.h1.split("—")[0].split("(")[0].trim();
   const cat = CATEGORY_DATA[tpl.category];
-  const layoutVariant = (index % 3) as 0 | 1 | 2;
+  const layoutVariant = (index % 5) as 0 | 1 | 2 | 3 | 4;
   const currency = tpl.preset.currency || "EUR";
 
   const extraFaqs = [

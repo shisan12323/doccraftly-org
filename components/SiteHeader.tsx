@@ -34,11 +34,17 @@ const EU_VIEWER_NAV_LINKS: [string, string][] = [
   ["/de/zugferd-viewer", "DE · ZUGFeRD 2.3 Viewer"],
   ["/fr/lecteur-factur-x", "FR · Lecteur Factur-X (FEC)"],
   ["/fr/convertir-factur-x-en-pdf", "FR · Convertir Factur-X en PDF"],
+  ["/es/visor-facturae-xml", "ES · Visor Facturae XML (VeriFactu)"],
+  ["/es/facturae-xml-a-pdf", "ES · Facturae XML a PDF"],
   ["/it/aprire-file-p7m", "IT · Aprire File .P7M (FatturaPA)"],
   ["/it/fattura-elettronica-xml-pdf", "IT · Fattura Elettronica XML → PDF"],
   ["/pl/czytnik-ksef-xml", "PL · Czytnik KSeF XML FA(3)"],
   ["/pl/ksef-xml-do-pdf", "PL · KSeF XML do PDF & ZIP"],
   ["/nl/peppol-xml-viewer", "NL/BE · Peppol BIS 3.0 XML Viewer"],
+  ["/sv/peppol-faktura-visare", "SV · Peppol & Svefaktura Visare"],
+  ["/nb/ehf-faktura-visning", "NB · EHF 3.0 Faktura Visning"],
+  ["/da/oioubl-faktura-viewer", "DA · OIOUBL / NemHandel Viewer"],
+  ["/fi/finvoice-xml-lukija", "FI · Finvoice 3.0 XML-lukija"],
 ];
 
 const VIEWER_NAV_LINKS: [string, string][] = [

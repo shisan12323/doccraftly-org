@@ -20,7 +20,7 @@ export async function GET() {
     `- [Contact Support](${SITE_URL}/contact)`,
     ...NON_DEFAULT_LOCALES.map((loc) => `- [Localized Workbench (${loc.toUpperCase()})](${SITE_URL}/${loc})`),
     "",
-    `## 13 European Browser-Local XML & .P7M Invoice Viewers (6 Languages)`,
+    `## 22 European & Nordic Browser-Local XML & .P7M Invoice Viewers (11 Languages)`,
     ...EU_VIEWER_PAGES.map((v) => `- [${v.h1}](${SITE_URL}${v.path}): ${v.metaDescription}`),
     "",
     `## 28 Compliance Document Templates`,

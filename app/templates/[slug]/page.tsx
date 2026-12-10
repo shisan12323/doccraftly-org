@@ -157,53 +157,113 @@ export default async function TemplatePage({
     </section>
   );
 
+  const v = rich.layoutVariant;
   const visualShowcaseSection = (
     <section key="visuals" className="dc-section">
       <h2 className="dc-section-heading">{rich.visualsHeading}</h2>
       <p style={{ color: "var(--dc-ink-muted)", fontSize: "0.96rem", maxWidth: 780, margin: "0 0 18px" }}>
         {rich.visualsIntro}
       </p>
-      <div className="dc-card-grid dc-card-grid-3" style={{ gap: 18 }}>
-        {rich.visuals.map((v) => (
-          <figure key={v.src} className="dc-card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
-            <img src={v.src} alt={v.alt} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} />
-            <figcaption style={{ padding: 16 }}>
-              <h3 style={{ margin: "0 0 6px", fontSize: "1.02rem", color: "var(--dc-ink)" }}>{v.title}</h3>
-              <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--dc-ink-muted)", lineHeight: 1.55 }}>{v.caption}</p>
-            </figcaption>
-          </figure>
-        ))}
-      </div>
+      {v === 2 ? (
+        <div style={{ display: "grid", gap: 18 }}>
+          {rich.visuals.map((vis, idx) => (
+            <article key={vis.src} className="dc-card" style={{ padding: 16 }}>
+              <div className="dc-card-grid dc-card-grid-2" style={{ alignItems: "center", gap: 18 }}>
+                <figure style={{ margin: 0, order: idx % 2 === 1 ? 2 : 1, borderRadius: 12, overflow: "hidden", border: "1px solid #e2e8f0" }}>
+                  <img src={vis.src} alt={vis.alt} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                </figure>
+                <div style={{ order: idx % 2 === 1 ? 1 : 2 }}>
+                  <h3 style={{ margin: "0 0 8px", fontSize: "1.08rem", color: "var(--dc-ink)" }}>{vis.title}</h3>
+                  <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--dc-ink-muted)", lineHeight: 1.65 }}>{vis.caption}</p>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : v === 1 || v === 4 ? (
+        <div style={{ display: "grid", gap: 18 }}>
+          {rich.visuals[0] && (
+            <figure className="dc-card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
+              <div className="dc-card-grid dc-card-grid-2" style={{ alignItems: "center", gap: 0 }}>
+                <img src={rich.visuals[0].src} alt={rich.visuals[0].alt} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                <figcaption style={{ padding: 20 }}>
+                  <h3 style={{ margin: "0 0 8px", fontSize: "1.1rem", color: "var(--dc-ink)" }}>{rich.visuals[0].title}</h3>
+                  <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--dc-ink-muted)", lineHeight: 1.6 }}>{rich.visuals[0].caption}</p>
+                </figcaption>
+              </div>
+            </figure>
+          )}
+          <div className="dc-card-grid dc-card-grid-2" style={{ gap: 18 }}>
+            {rich.visuals.slice(1).map((vis) => (
+              <figure key={vis.src} className="dc-card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
+                <img src={vis.src} alt={vis.alt} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                <figcaption style={{ padding: 16 }}>
+                  <h3 style={{ margin: "0 0 6px", fontSize: "1.02rem", color: "var(--dc-ink)" }}>{vis.title}</h3>
+                  <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--dc-ink-muted)", lineHeight: 1.55 }}>{vis.caption}</p>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="dc-card-grid dc-card-grid-3" style={{ gap: 18 }}>
+          {rich.visuals.map((vis) => (
+            <figure key={vis.src} className="dc-card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
+              <img src={vis.src} alt={vis.alt} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+              <figcaption style={{ padding: 16 }}>
+                <h3 style={{ margin: "0 0 6px", fontSize: "1.02rem", color: "var(--dc-ink)" }}>{vis.title}</h3>
+                <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--dc-ink-muted)", lineHeight: 1.55 }}>{vis.caption}</p>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
     </section>
   );
 
   const stepsSection = (
     <section key="steps" className="dc-section">
       <h2 className="dc-section-heading">{rich.stepsHeading}</h2>
-      <div className="dc-card-grid dc-card-grid-3" style={{ gap: 18 }}>
-        {rich.steps.map((step) => (
-          <article key={step.num} className="dc-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: 40,
-                height: 40,
-                borderRadius: 10,
-                background: "#1d4ed8",
-                color: "#fff",
-                fontWeight: 800,
-                fontFamily: "ui-monospace, SFMono-Regular, monospace",
-              }}
-            >
-              {step.num}
-            </span>
-            <h3 style={{ margin: 0, fontSize: "1.05rem", color: "var(--dc-ink)" }}>{step.title}</h3>
-            <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--dc-ink-muted)", lineHeight: 1.6 }}>{step.detail}</p>
-          </article>
-        ))}
-      </div>
+      {v === 1 ? (
+        <div style={{ display: "grid", gap: 14, borderLeft: "3px solid #1d4ed8", paddingLeft: 20, marginLeft: 8 }}>
+          {rich.steps.map((step) => (
+            <article key={step.num} className="dc-card" style={{ padding: 16, display: "grid", gap: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 12, fontWeight: 800, padding: "3px 9px", borderRadius: 999, background: "#1d4ed8", color: "#fff", fontFamily: "monospace" }}>
+                  STEP {step.num}
+                </span>
+                <h3 style={{ margin: 0, fontSize: "1.05rem", color: "var(--dc-ink)" }}>{step.title}</h3>
+              </div>
+              <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--dc-ink-muted)", lineHeight: 1.6 }}>{step.detail}</p>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="dc-card-grid dc-card-grid-3" style={{ gap: 18 }}>
+          {rich.steps.map((step) => (
+            <article key={step.num} className="dc-card" style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: v === 4 ? "4px solid #0d9488" : undefined }}>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 40,
+                  height: 40,
+                  borderRadius: v === 3 ? 999 : 10,
+                  background: v === 4 ? "#0f766e" : "#1d4ed8",
+                  color: "#fff",
+                  fontWeight: 800,
+                  fontFamily: "ui-monospace, SFMono-Regular, monospace",
+                }}
+              >
+                {step.num}
+              </span>
+              <h3 style={{ margin: 0, fontSize: "1.05rem", color: "var(--dc-ink)" }}>{step.title}</h3>
+              <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--dc-ink-muted)", lineHeight: 1.6 }}>{step.detail}</p>
+            </article>
+          ))}
+        </div>
+      )}
     </section>
   );
 
@@ -237,18 +297,29 @@ export default async function TemplatePage({
   );
 
   const orderedCoreSections =
-    rich.layoutVariant === 0
-      ? [visualShowcaseSection, splitIntroSection, stepsSection, capabilitiesSection]
-      : rich.layoutVariant === 1
-        ? [splitIntroSection, stepsSection, visualShowcaseSection, capabilitiesSection]
-        : [visualShowcaseSection, capabilitiesSection, splitIntroSection, stepsSection];
+    v === 0
+      ? [splitIntroSection, visualShowcaseSection, stepsSection, capabilitiesSection]
+      : v === 1
+        ? [visualShowcaseSection, stepsSection, splitIntroSection, capabilitiesSection]
+        : v === 2
+          ? [capabilitiesSection, visualShowcaseSection, splitIntroSection, stepsSection]
+          : v === 3
+            ? [visualShowcaseSection, splitIntroSection, capabilitiesSection, stepsSection]
+            : [stepsSection, splitIntroSection, visualShowcaseSection, capabilitiesSection];
 
   return (
     <div className="dc-container">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      <section className="dc-hero">
-        <nav className="dc-breadcrumb" aria-label="Breadcrumb">
+      <section
+        className="dc-hero"
+        style={{
+          textAlign: v === 1 ? "center" : "left",
+          borderTop: v === 3 ? "4px solid #1d4ed8" : undefined,
+          paddingTop: v === 3 ? 20 : undefined,
+        }}
+      >
+        <nav className="dc-breadcrumb" aria-label="Breadcrumb" style={{ justifyContent: v === 1 ? "center" : "flex-start" }}>
           <Link href="/"><span>Home</span></Link>
           <span>/</span>
           <Link href="/#templates"><span>Templates</span></Link>
@@ -256,12 +327,12 @@ export default async function TemplatePage({
           <span>{tpl.standard}</span>
         </nav>
 
-        <div className="dc-hero-badge">
+        <div className="dc-hero-badge" style={{ whiteSpace: "normal", lineHeight: 1.4 }}>
           {tpl.badge} · {tpl.region} · {tpl.standard}
         </div>
         <h1 className="dc-hero-title">{tpl.h1}</h1>
-        <p className="dc-hero-lead" style={{ textWrap: "balance" }}>{tpl.lead}</p>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+        <p className="dc-hero-lead" style={{ textWrap: "balance", marginInline: v === 1 ? "auto" : undefined }}>{tpl.lead}</p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12, justifyContent: v === 1 ? "center" : "flex-start" }}>
           {rich.trustBadges.map((b) => (
             <span
               key={b}

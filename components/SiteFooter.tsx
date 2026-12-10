@@ -30,9 +30,14 @@ export function SiteFooter() {
               <li><Link href="/de/xrechnung-viewer"><span>DE · XRechnung Viewer</span></Link></li>
               <li><Link href="/de/zugferd-viewer"><span>DE · ZUGFeRD Viewer</span></Link></li>
               <li><Link href="/fr/lecteur-factur-x"><span>FR · Lecteur Factur-X</span></Link></li>
+              <li><Link href="/es/visor-facturae-xml"><span>ES · Visor Facturae XML</span></Link></li>
               <li><Link href="/it/aprire-file-p7m"><span>IT · Aprire File .P7M</span></Link></li>
               <li><Link href="/pl/czytnik-ksef-xml"><span>PL · Czytnik KSeF XML</span></Link></li>
               <li><Link href="/nl/peppol-xml-viewer"><span>NL/BE · Peppol XML Viewer</span></Link></li>
+              <li><Link href="/sv/peppol-faktura-visare"><span>SV · Peppol &amp; Svefaktura</span></Link></li>
+              <li><Link href="/nb/ehf-faktura-visning"><span>NB · EHF 3.0 Faktura Visning</span></Link></li>
+              <li><Link href="/da/oioubl-faktura-viewer"><span>DA · OIOUBL &amp; NemHandel</span></Link></li>
+              <li><Link href="/fi/finvoice-xml-lukija"><span>FI · Finvoice 3.0 XML-lukija</span></Link></li>
             </ul>
           </div>
 

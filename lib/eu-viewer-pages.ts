@@ -1,7 +1,8 @@
 import type { EuInvoiceFormat } from "@/lib/eu-viewer-engine";
 import type { ViewerUiLabels } from "@/components/EuInvoiceViewerWorkbench";
+import { EU_NORDIC_VIEWER_PAGES } from "@/lib/eu-nordic-viewer-pages";
 
-export type ViewerLocale = "de" | "fr" | "it" | "pl" | "nl" | "en";
+export type ViewerLocale = "de" | "fr" | "it" | "pl" | "nl" | "es" | "sv" | "nb" | "da" | "fi" | "en";
 
 export interface EuViewerPageSpec {
   id: string;
@@ -15,7 +16,7 @@ export interface EuViewerPageSpec {
   defaultTab: "single" | "batch";
   ogImage: string;
   ogAlt: string;
-  layoutVariant: 0 | 1 | 2;
+  layoutVariant: 0 | 1 | 2 | 3 | 4;
   keywords: {
     core: string[];
     secondary: string[];
@@ -58,7 +59,7 @@ export interface EuViewerPageSpec {
   h2Related: string;
 }
 
-export const EU_VIEWER_PAGES: EuViewerPageSpec[] = [
+export const BASE_EU_VIEWER_PAGES: EuViewerPageSpec[] = [
   // =========================================================================
   // 1. DE — /de/xrechnung-viewer
   // =========================================================================
@@ -1537,6 +1538,11 @@ export const EU_VIEWER_PAGES: EuViewerPageSpec[] = [
     h2Related: "Explore Other European E-Invoice Viewers",
   },
 ];
+
+export const EU_VIEWER_PAGES: EuViewerPageSpec[] = [...BASE_EU_VIEWER_PAGES, ...EU_NORDIC_VIEWER_PAGES].map((p, idx) => ({
+  ...p,
+  layoutVariant: (idx % 5) as 0 | 1 | 2 | 3 | 4,
+}));
 
 export const LOCALIZED_EU_VIEWER_PAGES = EU_VIEWER_PAGES.filter((p) => p.locale !== "en");
 export const ENGLISH_ROOT_VIEWER_PAGES = EU_VIEWER_PAGES.filter((p) => p.locale === "en");
