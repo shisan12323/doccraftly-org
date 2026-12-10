@@ -1541,7 +1541,7 @@ export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { 
             bCountry: "DK",
             bVat: "DK27481920",
             iban: "DK5000400440116243",
-            payRef: `FIK +71<0000002026${num}+81234567<`,
+            payRef: `FIK +71&lt;0000002026${num}+81234567&lt;`,
             net: "12000.00",
             tax: "3000.00",
             gross: "15000.00",

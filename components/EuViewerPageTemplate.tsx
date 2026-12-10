@@ -337,7 +337,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
             <article key={c.title} className="dc-card" style={{ padding: 18 }}>
               <div className="dc-card-grid dc-card-grid-2" style={{ alignItems: "center", gap: 20 }}>
                 <figure style={{ margin: 0, order: idx % 2 === 1 ? 2 : 1, borderRadius: 12, overflow: "hidden", border: "1px solid #e2e8f0" }}>
-                  <img src={walkthroughImgs[idx] || walkthroughImgs[0]} alt={`${c.title} — ${page.countryLabel}`} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                  <img src={walkthroughImgs[idx] || walkthroughImgs[0]} alt={`${c.title} — ${page.countryLabel}`} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="eager" />
                 </figure>
                 <div style={{ order: idx % 2 === 1 ? 1 : 2, display: "grid", gap: 10 }}>
                   <span className="dc-badge dc-badge-cobalt" style={{ justifySelf: "start" }}>{c.tag}</span>
@@ -354,7 +354,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
           {page.visualCards[0] && (
             <figure className="dc-card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
               <div className="dc-card-grid dc-card-grid-2" style={{ alignItems: "center", gap: 0 }}>
-                <img src={walkthroughImgs[0]} alt={`${page.visualCards[0].title} — ${page.countryLabel}`} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                <img src={walkthroughImgs[0]} alt={`${page.visualCards[0].title} — ${page.countryLabel}`} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="eager" />
                 <figcaption style={{ padding: 22, display: "grid", gap: 10 }}>
                   <span className="dc-badge dc-badge-cobalt" style={{ justifySelf: "start" }}>{page.visualCards[0].tag}</span>
                   <h3 style={{ margin: 0, fontSize: "1.14rem", color: "var(--dc-ink)" }}>{page.visualCards[0].title}</h3>
@@ -366,7 +366,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
           <div className="dc-card-grid dc-card-grid-2" style={{ gap: 18 }}>
             {page.visualCards.slice(1).map((c, idx) => (
               <figure key={c.title} className="dc-card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
-                <img src={walkthroughImgs[idx + 1] || walkthroughImgs[0]} alt={`${c.title} — ${page.countryLabel}`} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                <img src={walkthroughImgs[idx + 1] || walkthroughImgs[0]} alt={`${c.title} — ${page.countryLabel}`} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="eager" />
                 <figcaption style={{ padding: 16, display: "grid", gap: 8 }}>
                   <span className="dc-badge dc-badge-cobalt" style={{ justifySelf: "start" }}>{c.tag}</span>
                   <h3 style={{ margin: 0, fontSize: "1.04rem", color: "var(--dc-ink)" }}>{c.title}</h3>
@@ -381,7 +381,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
         <div className="dc-card-grid dc-card-grid-3" style={{ gap: 18 }}>
           {page.visualCards.map((c, idx) => (
             <figure key={c.title} className="dc-card" style={{ margin: 0, padding: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-              <img src={walkthroughImgs[idx] || walkthroughImgs[0]} alt={`${c.title} — ${page.countryLabel}`} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+              <img src={walkthroughImgs[idx] || walkthroughImgs[0]} alt={`${c.title} — ${page.countryLabel}`} width={1200} height={750} style={{ width: "100%", height: "auto", display: "block" }} loading="eager" />
               <figcaption style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8, flex: 1 }}>
                 <span className="dc-badge dc-badge-cobalt" style={{ alignSelf: "flex-start" }}>{c.tag}</span>
                 <h3 style={{ margin: 0, fontSize: "1.04rem", color: "var(--dc-ink)" }}>{c.title}</h3>
