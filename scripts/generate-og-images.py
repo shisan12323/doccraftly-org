@@ -97,6 +97,11 @@ TEMPLATES = [
     ("construction-progress-invoice", "vat", "Abschlagsrechnung", "Construction Progress Invoice", "Phase Milestones, Labor/Materials & Reverse Charge Ready", "CP-2026-26", ["Phase & Draw Tracking", "Labor vs Materials", "§ 13b Reverse Charge", "Site Ref BT-10"]),
     ("consulting-retainer-invoice", "vat", "Monthly Retainer", "Consulting Retainer Invoice", "Executive Monthly Advisory & Fractional Leadership Billing", "CR-2026-27", ["Retainer + Overage", "Engagement PO Ref", "Nordic Ledger Polish", "EN 16931 XML Ready"]),
     ("saas-b2b-vat-reverse-charge", "eu", "EU Art. 196 · Cat AE", "SaaS B2B VAT Reverse Charge", "Cross-Border EU 0% VAT Invoices with CategoryCode AE XML", "RC-2026-28", ["0% VAT Art. 196 Clause", "XML CategoryCode AE", "Dual EU VAT IDs", "Annual Enterprise Wire"]),
+    ("us-pay-stub-generator-tax-calculator", "rec", "US Payroll · FICA", "US Pay Stub Generator PDF", "Gross-to-Net Earnings Statements with Federal, FICA & Medicare", "US-2026-29", ["Gross-to-Net Auto Calc", "Federal & State Tax", "FICA 6.2% + Med 1.45%", "100% Local Browser PDF"]),
+    ("hotel-restaurant-itemized-receipt-maker", "rec", "Travel & Hospitality", "Hotel & Restaurant Receipt", "Itemized Folio & Dining Tax Receipts for Expense Reports", "HR-2026-30", ["Room & Meal Line Split", "Sales Tax & VAT Ready", "Concur & Expensify PDF", "Multi-Currency Totals"]),
+    ("australia-gst-tax-invoice-abn", "vat", "ATO · 10% GST · ABN", "Australia GST Tax Invoice", "ATO Compliant AUD Tax Invoices with 11-Digit ABN & 10% GST", "AU-2026-31", ["ATO Tax Invoice Header", "11-Digit ABN Verified", "10% GST & 0% Export", "BSB / PayID Settlement"]),
+    ("canada-gst-hst-invoice-template", "vat", "CRA · GST / HST · CAD", "Canada GST / HST Invoice", "CRA Compliant CAD Invoices with BN RT0001 & Provincial Rates", "CA-2026-32", ["CRA 15-Char BN RT0001", "5% GST / 13% / 15% HST", "Interac e-Transfer Note", "ITC Audit-Ready PDF"]),
+    ("malaysia-lhdn-myinvois-einvoice-template", "vat", "LHDN MyInvois · 2026", "Malaysia MyInvois E-Invoice", "MYR E-Invoices with Supplier/Buyer TIN & 8% SST Breakdown", "MY-2026-33", ["LHDN TIN & SSM Fields", "8% / 6% SST Auto Split", "MYR PDF + UBL XML", "MyInvois 2026 Ready"]),
 ]
 
 

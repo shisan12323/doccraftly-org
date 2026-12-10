@@ -1,8 +1,9 @@
 import type { EuInvoiceFormat } from "@/lib/eu-viewer-engine";
 import type { ViewerUiLabels } from "@/components/EuInvoiceViewerWorkbench";
 import { EU_NORDIC_VIEWER_PAGES } from "@/lib/eu-nordic-viewer-pages";
+import { EU_2026_MANDATE_VIEWER_PAGES } from "@/lib/eu-2026-mandate-viewer-pages";
 
-export type ViewerLocale = "de" | "fr" | "it" | "pl" | "nl" | "es" | "sv" | "nb" | "da" | "fi" | "en";
+export type ViewerLocale = "de" | "fr" | "it" | "pl" | "nl" | "es" | "sv" | "nb" | "da" | "fi" | "ro" | "hr" | "en";
 
 export interface EuViewerPageSpec {
   id: string;
@@ -1539,7 +1540,11 @@ export const BASE_EU_VIEWER_PAGES: EuViewerPageSpec[] = [
   },
 ];
 
-export const EU_VIEWER_PAGES: EuViewerPageSpec[] = [...BASE_EU_VIEWER_PAGES, ...EU_NORDIC_VIEWER_PAGES].map((p, idx) => ({
+export const EU_VIEWER_PAGES: EuViewerPageSpec[] = [
+  ...BASE_EU_VIEWER_PAGES,
+  ...EU_NORDIC_VIEWER_PAGES,
+  ...EU_2026_MANDATE_VIEWER_PAGES,
+].map((p, idx) => ({
   ...p,
   layoutVariant: (idx % 5) as 0 | 1 | 2 | 3 | 4,
 }));

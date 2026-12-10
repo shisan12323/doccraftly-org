@@ -117,26 +117,48 @@ const TEMPLATE_CHROME: Record<
     choosePackPrefix: "Valitse",
     openTool: "Avaa työkalu",
   },
+  ro: {
+    crumbHub: "Vizualizatoare RO e-Factura & XML",
+    colCapability: "Funcționalitate",
+    colFree: "Mod Gratuit Local",
+    colPro: "Pachet Credite Unic",
+    oneTimeLabel: "plată unică · fără expirare",
+    choosePackPrefix: "Alege",
+    openTool: "Deschide instrumentul",
+  },
+  hr: {
+    crumbHub: "e-Račun & EU XML Preglednici",
+    colCapability: "Značajka",
+    colFree: "Besplatno u pregledniku",
+    colPro: "Jednokratni paket kredita",
+    oneTimeLabel: "jednokratno · bez isteka",
+    choosePackPrefix: "Odaberi",
+    openTool: "Otvori alat",
+  },
 };
 
 export function buildEuViewerMetadata(page: EuViewerPageSpec): Metadata {
   const url = absoluteUrl(page.path);
   const ogImg = absoluteUrl(page.ogImage);
 
-  // Full 11-language European & Nordic hreflang family
+  // Full 15-region European, Belgian, Eastern EU & Nordic hreflang family
   const hreflangMap: Record<string, string> = {
     "x-default": absoluteUrl("/xml-invoice-viewer"),
     en: absoluteUrl("/xml-invoice-viewer"),
     de: absoluteUrl("/de/xrechnung-viewer"),
     fr: absoluteUrl("/fr/lecteur-factur-x"),
+    "fr-BE": absoluteUrl("/fr/facture-peppol-belgique-2026"),
     es: absoluteUrl("/es/visor-facturae-xml"),
     it: absoluteUrl("/it/aprire-file-p7m"),
     pl: absoluteUrl("/pl/czytnik-ksef-xml"),
     nl: absoluteUrl("/nl/peppol-xml-viewer"),
+    "nl-BE": absoluteUrl("/nl/peppol-factuur-belgie-2026"),
     sv: absoluteUrl("/sv/peppol-faktura-visare"),
     nb: absoluteUrl("/nb/ehf-faktura-visning"),
     da: absoluteUrl("/da/oioubl-faktura-viewer"),
     fi: absoluteUrl("/fi/finvoice-xml-lukija"),
+    ro: absoluteUrl("/ro/vizualizare-factura-xml-efactura"),
+    hr: absoluteUrl("/hr/e-racun-xml-preglednik"),
   };
 
   return {

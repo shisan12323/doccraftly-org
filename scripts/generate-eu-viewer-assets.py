@@ -40,6 +40,11 @@ PAGES = [
     ("da-oioubl-faktura-viewer", "DK", "OIOUBL & NemHandel Viewer", "8-cifret CVR · 25 % Moms · FIK", ("#241118", "#c8102e", "#f43f5e"), "DKK 15 000,00", "DK31829405 · OIOUBL 2.1", ["01 · Dansk OIOUBL A4-visning", "02 · CVR-nr. & Moms Kontrol", "03 · e-conomic Excel & ZIP"]),
     ("da-oioubl-til-pdf", "DK", "Konvertér OIOUBL til PDF", "100 % Lokal · Batch ZIP & Excel", ("#1d1421", "#be123c", "#fb7185"), "DKK 15 000,00", "OIOUBL → Ren A4 PDF ZIP", ["01 · OIOUBL XML → A4 PDF", "02 · FIK-kode & IBAN Tjek", "03 · Navngivet ZIP + Excel"]),
     ("fi-finvoice-xml-lukija", "FI", "Finvoice 3.0 XML-lukija", "Y-tunnus · ALV 25,5 % · Viitenumero", ("#0a1d37", "#003580", "#38bdf8"), "EUR 2 510,00", "FI28491024 · Finvoice 3.0", ["01 · Finvoice 3.0 A4-näkymä", "02 · Y-tunnus & ALV 25,5 %", "03 · Kirjanpidon Excel & ZIP"]),
+    ("nl-peppol-factuur-belgie-2026", "BE (NL)", "Peppol Factuur België 2026", "Verplicht 1 jan 2026 · BE0 Mod-97", ("#18181b", "#d97706", "#facc15"), "EUR 2.420,00", "BE0417497106 · Peppol 3.0", ["01 · Belgische Peppol A4", "02 · BE0 BTW Mod-97 Audit", "03 · Kwartaal Excel & ZIP"]),
+    ("fr-facture-peppol-belgique-2026", "BE (FR)", "Facture Peppol Belgique 2026", "Obligation B2B 2026 · TVA BE0", ("#111827", "#b45309", "#fbbf24"), "EUR 2.420,00", "BE0417497106 · UBL 2.1", ["01 · Aperçu A4 Peppol BE", "02 · Contrôle BE0 & IBAN", "03 · Lot Excel & ZIP PDF"]),
+    ("pl-walidator-ksef-fa3", "PL", "Walidator KSeF FA(3) 2026", "Kontrola NIP · IBAN · VAT 23 %", ("#27121b", "#9f1239", "#fda4af"), "PLN 8 610,00", "NIP 5261040828 · FA(3)", ["01 · Podgląd A4 KSeF FA(3)", "02 · Walidacja NIP & VAT", "03 · Raport Excel & ZIP"]),
+    ("ro-vizualizare-factura-xml-efactura", "RO", "RO e-Factura ANAF Viewer", "CIUS-RO UBL 2.1 · PDF A4 & Excel", ("#0c1933", "#1d4ed8", "#facc15"), "RON 5 950,00", "RO12345678 · CIUS-RO", ["01 · Factură A4 CIUS-RO", "02 · Control CUI & IBAN", "03 · Centralizator Excel"]),
+    ("hr-e-racun-xml-preglednik", "HR", "e-Račun Fiskalizacija 2.0", "Obvezno 2026 · UBL 2.1 → PDF", ("#16142b", "#be123c", "#60a5fa"), "EUR 1.875,00", "HR12345678901 · UBL 2.1", ["01 · Hrvatski e-Račun A4", "02 · Kontrola PDV & IBAN", "03 · Skupni Excel & ZIP"]),
 ]
 
 def draw_rounded(draw, box, radius, fill, outline=None, width=1):
