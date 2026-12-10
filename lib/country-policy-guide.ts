@@ -22,7 +22,7 @@ export function getCountryPolicyProfile(tpl: DocTemplateDefinition): CountryPoli
       summary:
         "German small businesses under §19 UStG (2025 threshold: €25,000 prior-year / €100,000 current-year turnover) are exempt from charging VAT and must never show a VAT amount or tax rate. Since January 1, 2025, Kleinunternehmer must still be able to receive incoming EN 16931 e-invoices while remaining exempt from mandatory B2B e-invoice issuance under §34a UStDV.",
       mandatoryFields: [
-        { code: "§19 UStG", field: "Mandatory VAT-Exemption Clause", rule: "Explicit statutory wording ('Gemäß § 19 UStG wird keine Umsatzsteuer berechnet') and EN 16931 CategoryCode E / VATEX-EU-O." },
+        { code: "§19 UStG", field: "Mandatory VAT-Exemption Clause", rule: "Explicit statutory wording ('Gemäß § 19 UStG wird keine Umsatzsteuer berechnet') and EN 16931 CategoryCode E / VATEX-EU-E." },
         { code: "§14 Abs. 4", field: "Steuernummer or USt-IdNr.", rule: "Your Finanzamt Steuernummer or DE VAT ID plus full legal seller & buyer addresses." },
         { code: "BT-1 / BT-2", field: "Sequential Invoice # & Delivery Date", rule: "Unique sequential Rechnungsnummer, issue date, and Leistungsdatum (service/delivery date)." },
         { code: "0.00% Guard", field: "Zero VAT Line Validation", rule: "Pre-Flight Audit blocks any 19%/7% VAT rate left on a Kleinunternehmer invoice to prevent §14c UStG tax liability." },
@@ -85,7 +85,7 @@ export function getCountryPolicyProfile(tpl: DocTemplateDefinition): CountryPoli
       statuteBadge: "Factur-X EN 16931 · Art. 289 CGI · PDP",
       authorityTitle: "France 2026–2027 Mandatory Factur-X & Code Général des Impôts Rules",
       summary:
-        "France's B2B e-invoicing reform requires all French VAT-registered companies to receive electronic invoices via a Plateforme de Dématérialisation Partenaire (PDP) from September 1, 2026, with mandatory issuance for large/ETI firms in Sept 2026 and SMEs/micro-enterprises in Sept 2027. Factur-X (PDF/A-3 + EN 16931 CII XML) is one of the 3 official French formats.",
+        "France's B2B e-invoicing reform requires all French VAT-registered companies to receive electronic invoices via a Plateforme Agréée (PA, formerly PDP) from September 1, 2026, with mandatory issuance for large/ETI firms in Sept 2026 and SMEs/micro-enterprises in Sept 2027. Factur-X (PDF/A-3 + EN 16931 CII XML) is one of the 3 official French formats.",
       mandatoryFields: [
         { code: "SIREN/SIRET", field: "Seller & Buyer SIREN + TVA Intracom.", rule: "French 9-digit SIREN / 14-digit SIRET, RCS + Ville, and FR 11-character TVA intracommunautaire." },
         { code: "Art. 289 CGI", field: "Sequential Number, HT/TVA/TTC & Mentions", rule: "Unique invoice number, TVA breakdown (20% / 10% / 5.5%), payment deadline, and late-penalty notice (indemnité forfaitaire €40)." },
@@ -154,7 +154,7 @@ export function getCountryPolicyProfile(tpl: DocTemplateDefinition): CountryPoli
         { code: "VeriFactu", field: "AEAT Integrity Readiness Notice", rule: "Clean structured layout for cross-border & draft invoices; Spanish resident issuers subject to RD 1007/2023 must register final chained hashes via certified SIF/VeriFactu software." },
       ],
       retentionRule: "4 years under Ley General Tributaria (6 years under Código de Comercio Art. 30).",
-      effectiveWindow: "RD 1619/2012 Active · VeriFactu Rollout 2025–2027",
+      effectiveWindow: "RD 1619/2012 Active · VeriFactu & Crea y Crece Rollout 2027–2028",
       legalBoundary: "DocCraftly does not transmit real-time VeriFactu XML hash chains to AEAT; use certified Spanish SIF software when direct AEAT VeriFactu submission is legally required.",
     };
   }

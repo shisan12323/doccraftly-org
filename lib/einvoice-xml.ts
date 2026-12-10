@@ -202,7 +202,7 @@ export function generateEn16931CiiXml(doc: DocumentPayload): string {
       const exemptReason = doc.reverseCharge
         ? "\n        <ram:ExemptionReason>VAT reverse charge according to EU VAT Directive Art. 196</ram:ExemptionReason>\n        <ram:ExemptionReasonCode>VATEX-EU-AE</ram:ExemptionReasonCode>"
         : doc.smallBusinessExempt
-        ? "\n        <ram:ExemptionReason>Kleinunternehmerregelung gem. § 19 UStG</ram:ExemptionReason>\n        <ram:ExemptionReasonCode>VATEX-EU-O</ram:ExemptionReasonCode>"
+        ? "\n        <ram:ExemptionReason>Kleinunternehmerregelung gem. § 19 UStG</ram:ExemptionReason>\n        <ram:ExemptionReasonCode>VATEX-EU-E</ram:ExemptionReasonCode>"
         : "";
       return `      <ram:ApplicableTradeTax>
         <ram:CalculatedAmount>${bucket.tax.toFixed(2)}</ram:CalculatedAmount>

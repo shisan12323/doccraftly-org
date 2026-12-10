@@ -160,6 +160,9 @@ export function unwrapP7mBytesToXml(bytes: Uint8Array): string {
     rawUtf8.indexOf("<rsm:CrossIndustryInvoice"),
     rawUtf8.indexOf("<Invoice"),
     rawUtf8.indexOf("<Faktura"),
+    rawUtf8.indexOf("<fe:Facturae"),
+    rawUtf8.indexOf("<Facturae"),
+    rawUtf8.indexOf("<Finvoice"),
   ].filter((idx) => idx >= 0);
 
   if (xmlStartCandidates.length === 0) {
@@ -176,6 +179,9 @@ export function unwrapP7mBytesToXml(bytes: Uint8Array): string {
     "</Invoice>",
     "</ubl:Invoice>",
     "</Faktura>",
+    "</fe:Facturae>",
+    "</Facturae>",
+    "</Finvoice>",
   ];
 
   let endIdx = -1;
@@ -205,6 +211,9 @@ function findXmlInText(text: string): string | null {
     "<p:FatturaElettronica",
     "<FatturaElettronica",
     "<Faktura",
+    "<fe:Facturae",
+    "<Facturae",
+    "<Finvoice",
   ];
   const endTags = [
     "</rsm:CrossIndustryInvoice>",
@@ -215,6 +224,9 @@ function findXmlInText(text: string): string | null {
     "</p:FatturaElettronica>",
     "</FatturaElettronica>",
     "</Faktura>",
+    "</fe:Facturae>",
+    "</Facturae>",
+    "</Finvoice>",
   ];
   for (let i = 0; i < startTags.length; i++) {
     const s = text.indexOf(startTags[i]);
