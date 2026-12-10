@@ -45,6 +45,9 @@ PAGES = [
     ("pl-walidator-ksef-fa3", "PL", "Walidator KSeF FA(3) 2026", "Kontrola NIP · IBAN · VAT 23 %", ("#27121b", "#9f1239", "#fda4af"), "PLN 8 610,00", "NIP 5261040828 · FA(3)", ["01 · Podgląd A4 KSeF FA(3)", "02 · Walidacja NIP & VAT", "03 · Raport Excel & ZIP"]),
     ("ro-vizualizare-factura-xml-efactura", "RO", "RO e-Factura ANAF Viewer", "CIUS-RO UBL 2.1 · PDF A4 & Excel", ("#0c1933", "#1d4ed8", "#facc15"), "RON 5 950,00", "RO12345678 · CIUS-RO", ["01 · Factură A4 CIUS-RO", "02 · Control CUI & IBAN", "03 · Centralizator Excel"]),
     ("hr-e-racun-xml-preglednik", "HR", "e-Račun Fiskalizacija 2.0", "Obvezno 2026 · UBL 2.1 → PDF", ("#16142b", "#be123c", "#60a5fa"), "EUR 1.875,00", "HR12345678901 · UBL 2.1", ["01 · Hrvatski e-Račun A4", "02 · Kontrola PDV & IBAN", "03 · Skupni Excel & ZIP"]),
+    ("fr-chorus-pro-facture-secteur-public", "FR B2G", "Vérificateur Chorus Pro", "Factur-X & UBL · Code Service · FEC", ("#0b1b36", "#1d4ed8", "#38bdf8"), "EUR 4 800,00", "SIRET · BT-10 Engagement", ["01 · Extraction factur-x.xml", "02 · Audit BT-10 & IBAN", "03 · Lot FEC & ZIP PDF"]),
+    ("de-schweizer-qr-rechnung-erstellen", "CH (DE)", "Schweizer QR-Rechnung Viewer", "ISO 20022 · CHF · 8.1 % MWST · nDSG", ("#241114", "#dc2626", "#f87171"), "CHF 4'107.80", "CHE-116.281.710 MWST", ["01 · CHF/EUR A4 Ansicht", "02 · CH-IBAN & 8.1 % MWST", "03 · Bexio Excel & ZIP"]),
+    ("es-factura-sii-aeat-visor-xml", "ES AEAT", "Visor XML SII & VeriFactu", "Lote 10–100 XML → Excel Modelo 303", ("#1f1215", "#b91c1c", "#fbbf24"), "EUR 3.630,00", "AEAT SII · IVA 21 %", ["01 · Lote 100 Facturae XML", "02 · Cuadre NIF & IVA", "03 · Libro Excel Modelo 303"]),
 ]
 
 def draw_rounded(draw, box, radius, fill, outline=None, width=1):

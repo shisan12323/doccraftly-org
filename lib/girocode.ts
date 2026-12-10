@@ -326,3 +326,137 @@ export function renderGiroCodeSvg(params: GiroCodeParams, pixelSize = 160): {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${pixelSize}" height="${pixelSize}" shape-rendering="crispEdges" role="img" aria-label="EPC GiroCode SEPA QR"><rect width="${total}" height="${total}" fill="#ffffff"/>${rects.join("")}</svg>`;
   return { payload, svg, matrix };
 }
+
+/** Official SIX Swiss QR-Bill (ISO 20022 SPC v0200) payload builder */
+export interface SwissQrBillParams {
+  iban: string;
+  creditorName: string;
+  creditorStreet: string;
+  creditorPostal: string;
+  creditorCity: string;
+  creditorCountry?: string;
+  amount: number;
+  currency: "CHF" | "EUR";
+  debtorName?: string;
+  debtorPostal?: string;
+  debtorCity?: string;
+  reference?: string;
+  unstructuredMessage?: string;
+}
+
+export function buildSwissQrBillPayload(p: SwissQrBillParams): string {
+  const cleanIban = (p.iban || "CH9300762011623852957").replace(/\s+/g, "").toUpperCase().slice(0, 21);
+  const amt = Number.isFinite(p.amount) && p.amount > 0 ? p.amount.toFixed(2) : "";
+  const cur = p.currency === "EUR" ? "EUR" : "CHF";
+  const ref = (p.reference || "").trim().slice(0, 27);
+  const refType = /^\d{27}$/.test(ref) ? "QRR" : ref.startsWith("RF") ? "SCOR" : "NON";
+  return [
+    "SPC",
+    "0200",
+    "1",
+    cleanIban,
+    "S",
+    (p.creditorName || "Creditor AG").trim().slice(0, 70),
+    (p.creditorStreet || "").trim().slice(0, 70),
+    "",
+    (p.creditorPostal || "8001").trim().slice(0, 16),
+    (p.creditorCity || "Zuerich").trim().slice(0, 35),
+    (p.creditorCountry || "CH").toUpperCase().slice(0, 2),
+    "", "", "", "", "", "", "",
+    amt,
+    cur,
+    p.debtorName ? "S" : "",
+    (p.debtorName || "").trim().slice(0, 70),
+    "",
+    "",
+    (p.debtorPostal || "").trim().slice(0, 16),
+    (p.debtorCity || "").trim().slice(0, 35),
+    p.debtorName ? "CH" : "",
+    refType,
+    refType === "NON" ? "" : ref,
+    (p.unstructuredMessage || "").trim().slice(0, 140),
+    "EPD",
+  ].join("\n");
+}
+
+export function renderSwissQrBillSvg(params: SwissQrBillParams, pixelSize = 180): {
+  payload: string;
+  svg: string;
+} {
+  const payload = buildSwissQrBillPayload(params);
+  const matrix = encodeQrMatrix(payload);
+  const count = matrix.length;
+  const quiet = 4;
+  const total = count + quiet * 2;
+  const rects: string[] = [];
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (matrix[r][c]) {
+        rects.push(`<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1" fill="#000000"/>`);
+      }
+    }
+  }
+  // Official SIX Swiss Cross center overlay (~14% of QR width, safe under EC Level M)
+  const mid = total / 2;
+  const box = Math.max(6, Math.round(count * 0.14));
+  const half = box / 2;
+  const cross = [
+    `<rect x="${mid - half - 1}" y="${mid - half - 1}" width="${box + 2}" height="${box + 2}" fill="#ffffff"/>`,
+    `<rect x="${mid - half}" y="${mid - half}" width="${box}" height="${box}" fill="#000000"/>`,
+    `<rect x="${mid - half * 0.62}" y="${mid - half * 0.22}" width="${box * 0.62}" height="${box * 0.22}" fill="#ffffff"/>`,
+    `<rect x="${mid - half * 0.22}" y="${mid - half * 0.62}" width="${box * 0.22}" height="${box * 0.62}" fill="#ffffff"/>`,
+  ].join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${pixelSize}" height="${pixelSize}" shape-rendering="crispEdges" role="img" aria-label="Swiss QR-Bill ISO 20022"><rect width="${total}" height="${total}" fill="#ffffff"/>${rects.join("")}${cross}</svg>`;
+  return { payload, svg };
+}
+
+/** Official Saudi ZATCA Fatoora Phase 1/2 TLV Base64 QR encoder (Tags 1..5) */
+export interface ZatcaQrParams {
+  sellerName: string;
+  vatNumber: string; // 15-digit Saudi VAT number (3xxxxxxxxxxxxx3)
+  timestampIso: string;
+  invoiceTotal: number;
+  vatTotal: number;
+}
+
+export function buildZatcaTlvBase64(p: ZatcaQrParams): string {
+  const enc = new TextEncoder();
+  const fields: [number, string][] = [
+    [1, (p.sellerName || "Seller Co.").trim()],
+    [2, (p.vatNumber || "300000000000003").replace(/[^0-9]/g, "").slice(0, 15)],
+    [3, p.timestampIso || new Date().toISOString()],
+    [4, (Number.isFinite(p.invoiceTotal) ? p.invoiceTotal : 0).toFixed(2)],
+    [5, (Number.isFinite(p.vatTotal) ? p.vatTotal : 0).toFixed(2)],
+  ];
+  const chunks: number[] = [];
+  for (const [tag, val] of fields) {
+    const bytes = enc.encode(val);
+    const len = Math.min(255, bytes.length);
+    chunks.push(tag, len);
+    for (let i = 0; i < len; i++) chunks.push(bytes[i]);
+  }
+  let bin = "";
+  for (let i = 0; i < chunks.length; i++) bin += String.fromCharCode(chunks[i]);
+  return btoa(bin);
+}
+
+export function renderZatcaQrSvg(params: ZatcaQrParams, pixelSize = 180): {
+  tlvBase64: string;
+  svg: string;
+} {
+  const tlvBase64 = buildZatcaTlvBase64(params);
+  const matrix = encodeQrMatrix(tlvBase64);
+  const count = matrix.length;
+  const quiet = 4;
+  const total = count + quiet * 2;
+  const rects: string[] = [];
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (matrix[r][c]) {
+        rects.push(`<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1" fill="#064e3b"/>`);
+      }
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${pixelSize}" height="${pixelSize}" shape-rendering="crispEdges" role="img" aria-label="Saudi ZATCA Fatoora TLV QR Code"><rect width="${total}" height="${total}" fill="#ffffff"/>${rects.join("")}</svg>`;
+  return { tlvBase64, svg };
+}

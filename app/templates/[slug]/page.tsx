@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Check, CheckCircle2, ShieldAlert } from "lucide-react";
 import { DocumentWorkbench } from "@/components/DocumentWorkbench";
+import { GovMandateSpotlight } from "@/components/GovMandateSpotlight";
 import { CREDIT_PACKS } from "@/lib/credits";
 import { getCountryPolicyProfile } from "@/lib/country-policy-guide";
 import { getDocRichContent } from "@/lib/doc-inner-content";
@@ -351,6 +352,8 @@ export default async function TemplatePage({
           ))}
         </div>
       </section>
+
+      <GovMandateSpotlight slug={tpl.slug} payload={initialPayload} />
 
       <DocumentWorkbench initialPayload={initialPayload} templateSlug={tpl.slug} />
 

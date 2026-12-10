@@ -102,6 +102,9 @@ TEMPLATES = [
     ("australia-gst-tax-invoice-abn", "vat", "ATO · 10% GST · ABN", "Australia GST Tax Invoice", "ATO Compliant AUD Tax Invoices with 11-Digit ABN & 10% GST", "AU-2026-31", ["ATO Tax Invoice Header", "11-Digit ABN Verified", "10% GST & 0% Export", "BSB / PayID Settlement"]),
     ("canada-gst-hst-invoice-template", "vat", "CRA · GST / HST · CAD", "Canada GST / HST Invoice", "CRA Compliant CAD Invoices with BN RT0001 & Provincial Rates", "CA-2026-32", ["CRA 15-Char BN RT0001", "5% GST / 13% / 15% HST", "Interac e-Transfer Note", "ITC Audit-Ready PDF"]),
     ("malaysia-lhdn-myinvois-einvoice-template", "vat", "LHDN MyInvois · 2026", "Malaysia MyInvois E-Invoice", "MYR E-Invoices with Supplier/Buyer TIN & 8% SST Breakdown", "MY-2026-33", ["LHDN TIN & SSM Fields", "8% / 6% SST Auto Split", "MYR PDF + UBL XML", "MyInvois 2026 Ready"]),
+    ("swiss-qr-bill-rechnung-iso-20022", "eu", "CH · ISO 20022 QR-Bill", "Swiss QR-Bill (QR-Rechnung)", "Live SIX SPC v0200 Swiss Cross QR + 8.1% MWST & CH-IBAN", "CH-2026-34", ["SIX SPC v0200 Swiss QR", "Official Swiss Cross", "8.1% / 2.6% MWST Split", "CHE-UID & CH-IBAN"]),
+    ("saudi-zatca-fatoora-einvoice-template", "vat", "KSA · ZATCA Fatoora", "Saudi ZATCA E-Invoice QR", "Live Binary TLV Base64 QR (Tags 1-5) + 15% KSA VAT in SAR", "SA-2026-35", ["ZATCA TLV Base64 QR", "15-Digit KSA VAT Check", "15% VAT SAR Totals", "Phase 2 Ready Layout"]),
+    ("us-contractor-1099-nec-invoice-w9", "rec", "US IRS · 1099-NEC / W-9", "US 1099-NEC Contractor Invoice", "IRS W-9 EIN/TIN Format Check & $600 Threshold Tracker", "US-2026-36", ["9-Digit W-9 EIN Check", "$600 1099-NEC Tracker", "ACH Wire Settlement", "100% Local Privacy"]),
 ]
 
 
