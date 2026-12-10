@@ -3,7 +3,7 @@ import type { ViewerUiLabels } from "@/components/EuInvoiceViewerWorkbench";
 import { EU_NORDIC_VIEWER_PAGES } from "@/lib/eu-nordic-viewer-pages";
 import { EU_2026_MANDATE_VIEWER_PAGES } from "@/lib/eu-2026-mandate-viewer-pages";
 
-export type ViewerLocale = "de" | "fr" | "it" | "pl" | "nl" | "es" | "sv" | "nb" | "da" | "fi" | "ro" | "hr" | "en";
+export type ViewerLocale = "de" | "fr" | "it" | "pl" | "nl" | "es" | "sv" | "nb" | "da" | "fi" | "ro" | "hr" | "el" | "sk" | "en";
 
 export interface EuViewerPageSpec {
   id: string;

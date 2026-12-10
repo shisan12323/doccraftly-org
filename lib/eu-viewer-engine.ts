@@ -9,6 +9,8 @@ export type EuInvoiceFormat =
   | "fatturapa-p7m"
   | "ksef-fa3"
   | "peppol-ubl"
+  | "peppol-sk"
+  | "mydata-gr"
   | "facturae-es"
   | "ehf-no"
   | "oioubl-dk"
@@ -163,6 +165,7 @@ export function unwrapP7mBytesToXml(bytes: Uint8Array): string {
     rawUtf8.indexOf("<fe:Facturae"),
     rawUtf8.indexOf("<Facturae"),
     rawUtf8.indexOf("<Finvoice"),
+    rawUtf8.indexOf("<InvoicesDoc"),
   ].filter((idx) => idx >= 0);
 
   if (xmlStartCandidates.length === 0) {
@@ -182,6 +185,7 @@ export function unwrapP7mBytesToXml(bytes: Uint8Array): string {
     "</fe:Facturae>",
     "</Facturae>",
     "</Finvoice>",
+    "</InvoicesDoc>",
   ];
 
   let endIdx = -1;
@@ -214,6 +218,7 @@ function findXmlInText(text: string): string | null {
     "<fe:Facturae",
     "<Facturae",
     "<Finvoice",
+    "<InvoicesDoc",
   ];
   const endTags = [
     "</rsm:CrossIndustryInvoice>",
@@ -227,6 +232,7 @@ function findXmlInText(text: string): string | null {
     "</fe:Facturae>",
     "</Facturae>",
     "</Finvoice>",
+    "</InvoicesDoc>",
   ];
   for (let i = 0; i < startTags.length; i++) {
     const s = text.indexOf(startTags[i]);
@@ -761,6 +767,9 @@ export function parseEuInvoiceXml(
     } else if (flags?.hintFormat === "peppol-se") {
       format = "peppol-se";
       formatLabel = "Sweden Peppol BIS 3.0 / Svefaktura";
+    } else if (flags?.hintFormat === "peppol-sk") {
+      format = "peppol-sk";
+      formatLabel = "Slovakia Peppol BIS 3.0 (SK 2027 Mandate)";
     } else if (custId.includes("peppol") || custId.includes("billing:3.0")) {
       format = "peppol-ubl";
       formatLabel = "Peppol BIS Billing 3.0 (UBL 2.1)";
@@ -1048,8 +1057,73 @@ export function parseEuInvoiceXml(
       const taxRate = parseNum(textByLocalName(ln, ["RowVatRatePercent"]));
       items.push({ description: desc, quantity: qty, unitPrice: unitPrice || lineTotal / qty, taxRate, lineTotal });
     }
+  }
+  // 7) Greece AADE myDATA XML (<InvoicesDoc>)
+  else if (rootLocal.includes("invoicesdoc")) {
+    format = "mydata-gr";
+    formatLabel = "Greece AADE myDATA XML (B2B 2026–2027)";
+    const mark = textByLocalName(doc, ["mark"]);
+    const uid = textByLocalName(doc, ["uid"]);
+    specUrn = mark ? `AADE myDATA · MARK ${mark}` : "AADE myDATA v1.0.10";
+    if (uid) paymentReference = `UID ${uid}`;
+
+    const issuer = firstElementByLocalName(doc, "issuer");
+    const issuerVat = textByLocalName(issuer, ["vatNumber"]);
+    const issuerCountry = textByLocalName(issuer, ["country"]) || "GR";
+    sellerVatId = issuerVat ? (issuerVat.startsWith("EL") || issuerVat.startsWith("GR") ? issuerVat : `EL${issuerVat}`) : "";
+    sellerName = textByLocalName(issuer, ["name"]) || (sellerVatId ? `AADE Issuer (${sellerVatId})` : sellerName);
+    const iAddr = firstElementByLocalName(issuer, "address");
+    sellerAddress = [
+      textByLocalName(iAddr, ["street"]),
+      textByLocalName(iAddr, ["number"]),
+      textByLocalName(iAddr, ["postalCode"]),
+      textByLocalName(iAddr, ["city"]),
+      issuerCountry,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const counterpart = firstElementByLocalName(doc, "counterpart");
+    const buyerVat = textByLocalName(counterpart, ["vatNumber"]);
+    const buyerCountry = textByLocalName(counterpart, ["country"]) || "GR";
+    buyerVatId = buyerVat ? (buyerVat.startsWith("EL") || buyerVat.startsWith("GR") ? buyerVat : `EL${buyerVat}`) : "";
+    buyerName = textByLocalName(counterpart, ["name"]) || (buyerVatId ? `AADE Counterpart (${buyerVatId})` : buyerName);
+    const cAddr = firstElementByLocalName(counterpart, "address");
+    buyerAddress = [
+      textByLocalName(cAddr, ["street"]),
+      textByLocalName(cAddr, ["number"]),
+      textByLocalName(cAddr, ["postalCode"]),
+      textByLocalName(cAddr, ["city"]),
+      buyerCountry,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const header = firstElementByLocalName(doc, "invoiceHeader");
+    const series = textByLocalName(header, ["series"]);
+    const aa = textByLocalName(header, ["aa"]);
+    invoiceNumber = series && aa ? `${series}-${aa}` : aa || "N/A";
+    issueDate = normalizeDate(textByLocalName(header, ["issueDate"]));
+    currency = textByLocalName(header, ["currency"]) || "EUR";
+    tipoDocumento = textByLocalName(header, ["invoiceType"]) || "1.1";
+
+    const summary = firstElementByLocalName(doc, "invoiceSummary");
+    netTotal = parseNum(textByLocalName(summary, ["totalNetValue"]));
+    taxTotal = parseNum(textByLocalName(summary, ["totalVatAmount"]));
+    grossTotal = parseNum(textByLocalName(summary, ["totalGrossValue"])) || Number((netTotal + taxTotal).toFixed(2));
+    iban = textByLocalName(doc, ["iban", "paymentMethodInfo"]);
+
+    const vatCategoryToRate: Record<string, number> = { "1": 24, "2": 13, "3": 6, "4": 17, "5": 9, "6": 4, "7": 0, "8": 0 };
+    for (const ln of allElementsByLocalName(doc, "invoiceDetails")) {
+      const desc = textByLocalName(ln, ["itemDescr", "lineComments"]) || `myDATA Line #${textByLocalName(ln, ["lineNumber"]) || "1"}`;
+      const qty = parseNum(textByLocalName(ln, ["quantity"])) || 1;
+      const lineNet = parseNum(textByLocalName(ln, ["netValue"]));
+      const vatCat = textByLocalName(ln, ["vatCategory"]);
+      const taxRate = vatCategoryToRate[vatCat] ?? (lineNet > 0 ? Math.round((parseNum(textByLocalName(ln, ["vatAmount"])) / lineNet) * 100) : 24);
+      items.push({ description: desc, quantity: qty, unitPrice: qty > 0 ? Number((lineNet / qty).toFixed(2)) : lineNet, taxRate, lineTotal: lineNet });
+    }
   } else {
-    throw new Error(`Unsupported XML root <${root?.tagName || "unknown"}>. Supported: EN 16931 CII, UBL 2.1 (XRechnung, Peppol, EHF, OIOUBL), Facturae, Finvoice, FatturaPA (.xml/.p7m), KSeF FA(3).`);
+    throw new Error(`Unsupported XML root <${root?.tagName || "unknown"}>. Supported: EN 16931 CII, UBL 2.1 (XRechnung, Peppol, EHF, OIOUBL), Facturae, Finvoice, FatturaPA (.xml/.p7m), KSeF FA(3), AADE myDATA.`);
   }
 
   if (items.length === 0 && grossTotal > 0) {
@@ -1600,6 +1674,78 @@ export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { 
   <cac:TaxTotal><cbc:TaxAmount currencyID="${cfg.cur}">${cfg.tax}</cbc:TaxAmount></cac:TaxTotal>
   <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="${cfg.cur}">${cfg.net}</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="${cfg.cur}">${cfg.net}</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="${cfg.cur}">${cfg.gross}</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="${cfg.cur}">${cfg.gross}</cbc:PayableAmount></cac:LegalMonetaryTotal>
   <cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="HUR">10</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="${cfg.cur}">${cfg.net}</cbc:LineExtensionAmount><cac:Item><cbc:Name>${cfg.desc}</cbc:Name><cac:ClassifiedTaxCategory><cbc:Percent>${cfg.rate}</cbc:Percent></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="${cfg.cur}">${(Number(cfg.net) / 10).toFixed(2)}</cbc:PriceAmount></cac:Price></cac:InvoiceLine>
+</Invoice>`,
+    };
+  }
+
+  if (format === "mydata-gr") {
+    return {
+      fileName: `myDATA_AADE_A-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<InvoicesDoc xmlns="http://www.aade.gr/myDATA/invoice/v1.0">
+  <invoice>
+    <uid>8A7B4F2C90E11234567890ABCDEF${num}</uid>
+    <mark>4000019283746${num}</mark>
+    <issuer>
+      <vatNumber>094123456</vatNumber>
+      <country>GR</country>
+      <branch>0</branch>
+      <name>Aegean Tech Solutions S.A.</name>
+      <address><street>Leoforos Kifisias</street><number>44</number><postalCode>15125</postalCode><city>Marousi, Athens</city></address>
+    </issuer>
+    <counterpart>
+      <vatNumber>800654321</vatNumber>
+      <country>GR</country>
+      <branch>0</branch>
+      <name>Hellas Logistics E.E.</name>
+      <address><street>Tsimiski</street><number>78</number><postalCode>54622</postalCode><city>Thessaloniki</city></address>
+    </counterpart>
+    <invoiceHeader>
+      <series>A</series>
+      <aa>2026${num}</aa>
+      <issueDate>2026-12-${num}</issueDate>
+      <invoiceType>2.1</invoiceType>
+      <currency>EUR</currency>
+    </invoiceHeader>
+    <invoiceDetails>
+      <lineNumber>1</lineNumber>
+      <netValue>1500.00</netValue>
+      <vatCategory>1</vatCategory>
+      <vatAmount>360.00</vatAmount>
+      <itemDescr>B2B ERP Integration &amp; myDATA E-Invoicing Support</itemDescr>
+      <quantity>1</quantity>
+    </invoiceDetails>
+    <invoiceSummary>
+      <totalNetValue>1500.00</totalNetValue>
+      <totalVatAmount>360.00</totalVatAmount>
+      <totalWithheldAmount>0.00</totalWithheldAmount>
+      <totalFeesAmount>0.00</totalFeesAmount>
+      <totalStampDutyAmount>0.00</totalStampDutyAmount>
+      <totalOtherTaxesAmount>0.00</totalOtherTaxesAmount>
+      <totalDeductionsAmount>0.00</totalDeductionsAmount>
+      <totalGrossValue>1860.00</totalGrossValue>
+    </invoiceSummary>
+  </invoice>
+</InvoicesDoc>`,
+    };
+  }
+
+  if (format === "peppol-sk") {
+    return {
+      fileName: `Peppol_SK_FA-2027-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0</cbc:CustomizationID>
+  <cbc:ID>FA-SK-2027-${num}</cbc:ID>
+  <cbc:IssueDate>2026-12-${num}</cbc:IssueDate>
+  <cbc:DueDate>2027-01-${num}</cbc:DueDate>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty><cac:Party><cac:PostalAddress><cbc:StreetName>Mlynske nivy 5</cbc:StreetName><cbc:CityName>Bratislava</cbc:CityName><cbc:PostalZone>82109</cbc:PostalZone><cac:Country><cbc:IdentificationCode>SK</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>SK2021456789</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>Danube Systems s.r.o.</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PostalAddress><cbc:StreetName>Hlavna 42</cbc:StreetName><cbc:CityName>Kosice</cbc:CityName><cbc:PostalZone>04001</cbc:PostalZone><cac:Country><cbc:IdentificationCode>SK</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>SK2120987654</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>Tatry Manufacturing a.s.</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
+  <cac:PaymentMeans><cbc:PaymentID>VS202700${num}</cbc:PaymentID><cac:PayeeFinancialAccount><cbc:ID>SK3112000000198742637541</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>
+  <cac:TaxTotal><cbc:TaxAmount currencyID="EUR">414.00</cbc:TaxAmount></cac:TaxTotal>
+  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="EUR">1800.00</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="EUR">1800.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="EUR">2214.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="EUR">2214.00</cbc:PayableAmount></cac:LegalMonetaryTotal>
+  <cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="HUR">15</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="EUR">1800.00</cbc:LineExtensionAmount><cac:Item><cbc:Name>Peppol BIS 3.0 integracia a uctovna podpora (23 % DPH)</cbc:Name><cac:ClassifiedTaxCategory><cbc:Percent>23</cbc:Percent></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="EUR">120.00</cbc:PriceAmount></cac:Price></cac:InvoiceLine>
 </Invoice>`,
     };
   }

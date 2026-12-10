@@ -135,6 +135,24 @@ const TEMPLATE_CHROME: Record<
     choosePackPrefix: "Odaberi",
     openTool: "Otvori alat",
   },
+  el: {
+    crumbHub: "Εργαλεία myDATA & Ευρωπαϊκά XML",
+    colCapability: "Δυνατότητα",
+    colFree: "Δωρεάν στον Browser",
+    colPro: "Εφάπαξ Πακέτο Credits",
+    oneTimeLabel: "εφάπαξ · δεν λήγουν",
+    choosePackPrefix: "Επιλογή",
+    openTool: "Άνοιγμα εργαλείου",
+  },
+  sk: {
+    crumbHub: "SK & EÚ XML Prehliadače e-Faktúr",
+    colCapability: "Funkcia",
+    colFree: "Zadarmo lokálne",
+    colPro: "Jednorazový balík kreditov",
+    oneTimeLabel: "jednorazovo · bez expirácie",
+    choosePackPrefix: "Vybrať",
+    openTool: "Otvoriť nástroj",
+  },
 };
 
 export function buildEuViewerMetadata(page: EuViewerPageSpec): Metadata {
@@ -159,6 +177,8 @@ export function buildEuViewerMetadata(page: EuViewerPageSpec): Metadata {
     fi: absoluteUrl("/fi/finvoice-xml-lukija"),
     ro: absoluteUrl("/ro/vizualizare-factura-xml-efactura"),
     hr: absoluteUrl("/hr/e-racun-xml-preglednik"),
+    el: absoluteUrl("/el/mydata-timologio-xml-provoli"),
+    sk: absoluteUrl("/sk/peppol-elektronicka-faktura-xml-prehliadac"),
   };
 
   return {
