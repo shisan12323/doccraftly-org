@@ -814,6 +814,16 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
         open={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         deliverableLabel={paywallLabel}
+        previewSummary={{
+          badge: `STATUTORY MANDATE ENGINE · ${slug.slice(0, 26).toUpperCase()}`,
+          headline: paywallLabel || "Compliance E-Invoice & QR Package Ready",
+          lines: [
+            "✓ Validated live in your browser (0 bytes uploaded)",
+            "✓ Scannable QR matrix + compliant PDF / XML payload",
+            "✓ Instant unwatermarked commercial export after unlock",
+          ],
+          watermarkText: "WATERMARK REMOVED ON UNLOCK",
+        }}
         onFallbackDraft={paywallFallback}
       />
     </>

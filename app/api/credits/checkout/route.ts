@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       packId?: string;
       returnTo?: string;
+      customerEmail?: string;
       attribution?: Record<string, string>;
     };
     const pack = getCreditPack(body.packId || "");
@@ -32,10 +33,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unknown credit pack." }, { status: 400 });
     }
 
+    const cleanEmail =
+      body.customerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(body.customerEmail.trim())
+        ? body.customerEmail.trim().toLowerCase().slice(0, 160)
+        : undefined;
+
     const url = new URL(request.url);
     const result = await createAnywayCheckout({
       userId: user.id,
-      userEmail: user.email,
+      userEmail: cleanEmail || user.email,
       pack,
       origin: url.origin,
       returnTo: body.returnTo,

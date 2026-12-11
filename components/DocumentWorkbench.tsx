@@ -1633,6 +1633,16 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
         open={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         deliverableLabel={paywallLabel}
+        previewSummary={{
+          badge: `${doc.mode.toUpperCase()} · ${doc.currency} · READY TO EXPORT`,
+          headline: `${doc.docTitle || "Compliance Document"} #${doc.invoiceNumber}`,
+          lines: [
+            `Seller: ${doc.sellerName || "Configured"} → Buyer: ${doc.buyerName || "Configured"}`,
+            `Total: ${doc.currency} ${(doc.mode === "receipt-payslip" && doc.payslipMode === "payslip" ? totals.netPay : totals.grossTotal).toFixed(2)}`,
+            `✓ Clean PDF/A-3 + ${generatedXml ? "Embedded EN 16931 XML" : "Compliance Print Spec"}`,
+          ],
+          watermarkText: "WATERMARK REMOVED ON UNLOCK",
+        }}
         onFallbackDraft={() => void handleDraftDownload()}
         fallbackDraftLabel="Download Free Watermarked Sample PDF First"
       />

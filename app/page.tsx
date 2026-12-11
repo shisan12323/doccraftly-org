@@ -97,14 +97,25 @@ export default function HomePage() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      {/* Above the Fold: Clean Centered Hero + Workbench */}
+      {/* Above the Fold: Compact SaaS Hero + Ecosystem Trust Strip + Live Workbench */}
       <div className="dc-hero-band">
         <div className="dc-container">
-          <section className="dc-hero" style={{ textAlign: "center" }}>
-            <h1 className="dc-hero-title" style={{ margin: "0 auto 10px" }}>EU E-Invoice &amp; Compliance Workbench</h1>
-            <p className="dc-hero-lead" style={{ margin: "0 auto" }}>
-              Create ZUGFeRD, XRechnung, Factur-X PDF/A-3, GiroCode QR, and Japan Qualified Invoices locally.
+          <section className="dc-hero beh-hero-tight" style={{ textAlign: "center" }}>
+            <div className="beh-hero-pill">
+              <span>⚡ Browser-Native EN 16931 Engine · Free Watermarked Draft · One-Time Buyout From $19</span>
+            </div>
+            <h1 className="dc-hero-title" style={{ margin: "0 auto 8px" }}>EU E-Invoice &amp; Compliance Workbench</h1>
+            <p className="dc-hero-lead" style={{ margin: "0 auto 12px" }}>
+              Generate valid ZUGFeRD 2.3, XRechnung 3.0, Factur-X PDF/A-3, Swiss QR-Bill, and Japan Invoices in 60 seconds — 0 bytes uploaded.
             </p>
+            <div className="beh-eco-strip" aria-label="Supported standards and ERP compatibility">
+              <span>EN 16931 CII / UBL</span>
+              <span>ZUGFeRD 2.3</span>
+              <span>XRechnung 3.0</span>
+              <span>SIX Swiss QR</span>
+              <span>Chorus Pro / PDP</span>
+              <span>7-Day 100% Guarantee</span>
+            </div>
           </section>
 
           <DocumentWorkbench initialPayload={DEFAULT_DOCUMENT_PAYLOAD} />

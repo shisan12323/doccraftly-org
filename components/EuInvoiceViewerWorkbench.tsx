@@ -1909,6 +1909,20 @@ export function EuInvoiceViewerWorkbench({
         open={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         deliverableLabel={paywallLabel}
+        previewSummary={
+          selectedInvoice
+            ? {
+                badge: `${selectedInvoice.formatLabel} · ${selectedInvoice.currency} · PARSED LOCALLY`,
+                headline: `${selectedInvoice.invoiceNumber} — ${selectedInvoice.sellerName || "Parsed E-Invoice"}`,
+                lines: [
+                  `Buyer: ${selectedInvoice.buyerName || "Verified"} · Date: ${selectedInvoice.issueDate || "Parsed"}`,
+                  `Gross Total: ${selectedInvoice.currency} ${selectedInvoice.grossTotal.toFixed(2)}`,
+                  "✓ Clean A4 PDF + DATEV / FEC / Excel + Batch ZIP ready",
+                ],
+                watermarkText: "WATERMARK REMOVED ON UNLOCK",
+              }
+            : undefined
+        }
         onFallbackDraft={selectedInvoice ? () => void handleSinglePdf(false) : undefined}
         fallbackDraftLabel={ui.btnDraftPdf}
       />
