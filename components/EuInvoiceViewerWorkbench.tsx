@@ -1088,12 +1088,22 @@ export function EuInvoiceViewerWorkbench({
 
   const consumeCredits = async (amount: number, reason: string): Promise<boolean> => {
     try {
-      const res = await fetch("/api/credits/deduct", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ amount, reason, refId: pageSlug }),
-      });
+      const doDeduct = () =>
+        fetch("/api/credits/deduct", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ amount, reason, refId: pageSlug }),
+        });
+      let res = await doDeduct();
+      if (res.status === 401) {
+        const guestRes = await fetch("/api/auth/guest", { method: "POST", credentials: "same-origin" });
+        if (guestRes.ok) {
+          const gData = (await guestRes.json().catch(() => ({}))) as { user?: unknown };
+          if (gData.user) window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: gData.user } }));
+          res = await doDeduct();
+        }
+      }
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         balance?: number;

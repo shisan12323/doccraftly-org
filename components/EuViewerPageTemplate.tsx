@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, CheckCircle2, ShieldCheck } from "lucide-react";
 import { EuInvoiceViewerWorkbench } from "@/components/EuInvoiceViewerWorkbench";
+import { GovMandateSpotlight } from "@/components/GovMandateSpotlight";
 import { CREDIT_PACKS } from "@/lib/credits";
+import { getDocTemplateBySlug, getMergedPayloadForTemplate } from "@/lib/doc-templates";
 import { EU_VIEWER_PAGES, type EuViewerPageSpec, type ViewerLocale } from "@/lib/eu-viewer-pages";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
 
@@ -159,7 +161,7 @@ export function buildEuViewerMetadata(page: EuViewerPageSpec): Metadata {
   const url = absoluteUrl(page.path);
   const ogImg = absoluteUrl(page.ogImage);
 
-  // Full 15-region European, Belgian, Eastern EU & Nordic hreflang family
+  // Strictly reciprocal 17-URL hreflang cluster: ONLY emit hreflangMap on pages that ARE members of the cluster!
   const hreflangMap: Record<string, string> = {
     "x-default": absoluteUrl("/xml-invoice-viewer"),
     en: absoluteUrl("/xml-invoice-viewer"),
@@ -180,6 +182,7 @@ export function buildEuViewerMetadata(page: EuViewerPageSpec): Metadata {
     el: absoluteUrl("/el/mydata-timologio-xml-provoli"),
     sk: absoluteUrl("/sk/peppol-elektronicka-faktura-xml-prehliadac"),
   };
+  const isClusterMember = Object.values(hreflangMap).includes(url);
 
   return {
     title: `${page.title} | ${SITE_NAME}`,
@@ -190,10 +193,9 @@ export function buildEuViewerMetadata(page: EuViewerPageSpec): Metadata {
       ...page.keywords.scene,
       ...page.keywords.longtail,
     ],
-    alternates: {
-      canonical: url,
-      languages: hreflangMap,
-    },
+    alternates: isClusterMember
+      ? { canonical: url, languages: hreflangMap }
+      : { canonical: url },
     openGraph: {
       type: "website",
       siteName: SITE_NAME,
@@ -683,6 +685,15 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
       </section>
 
       {/* First-Fold Real Interactive 100% Browser-Local EU & Nordic Viewer + Batch Aggregator */}
+      {/* Live German Swiss QR-Bill Generator when page promises "erstellen" */}
+      {page.id === "de-schweizer-qr-rechnung-erstellen" && (
+        <GovMandateSpotlight
+          slug="swiss-qr-bill-rechnung-iso-20022"
+          locale="de"
+          payload={getMergedPayloadForTemplate(getDocTemplateBySlug("swiss-qr-bill-rechnung-iso-20022"))}
+        />
+      )}
+
       <EuInvoiceViewerWorkbench
         locale={page.locale}
         defaultFormat={page.defaultFormat}

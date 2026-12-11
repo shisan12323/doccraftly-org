@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import Script from "next/script";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { GoogleTranslateDomGuard } from "@/components/GoogleTranslateDomGuard";
@@ -30,13 +32,16 @@ const dcMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_NAME} — EU EN 16931 E-Invoice, ZUGFeRD, XRechnung & Compliance Workbench`,
+    default: `${SITE_NAME} — EU EN 16931 E-Invoice, ZUGFeRD & XRechnung Workbench`,
     template: `%s`,
   },
   description: SITE_TAGLINE,
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
-    shortcut: ["/icon.svg"],
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    shortcut: ["/favicon.ico"],
   },
   openGraph: {
     type: "website",
@@ -54,10 +59,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const h = await headers();
+  const lang = h.get("x-site-locale") || "en";
+  const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "";
+
   return (
-    <html lang="en" className={`${dcDisplay.variable} ${dcSans.variable} ${dcMono.variable}`}>
+    <html lang={lang} className={`${dcDisplay.variable} ${dcSans.variable} ${dcMono.variable}`}>
       <body>
+        {gaId ? (
+          <>
+            <Script src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} strategy="afterInteractive" />
+            <Script id="dc-ga4" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`}</Script>
+          </>
+        ) : null}
         <GoogleTranslateDomGuard />
         <SiteHeader />
         <main>{children}</main>

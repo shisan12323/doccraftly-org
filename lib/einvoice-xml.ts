@@ -14,8 +14,11 @@ export interface InvoiceLineItem {
 }
 
 export interface DocumentPayload {
-  mode: "eu-einvoice" | "validator" | "japan-invoice" | "commercial-export" | "receipt-payslip";
+  mode: "eu-einvoice" | "validator" | "japan-invoice" | "commercial-export" | "receipt-payslip" | "regional-tax";
   euProfile: EuProfile;
+  documentType?: "invoice" | "credit-note" | "1099-nec";
+  regionalStandard?: string;
+  taxLabel?: string;
   docTitle: string;
   invoiceNumber: string;
   issueDate: string; // YYYY-MM-DD
@@ -232,7 +235,7 @@ export function generateEn16931CiiXml(doc: DocumentPayload): string {
   </rsm:ExchangedDocumentContext>
   <rsm:ExchangedDocument>
     <ram:ID>${escapeXml(doc.invoiceNumber || "INV-2026-0001")}</ram:ID>
-    <ram:TypeCode>380</ram:TypeCode>
+    <ram:TypeCode>${doc.documentType === "credit-note" || /credit\s*note|gutschrift/i.test(doc.docTitle || "") ? "381" : "380"}</ram:TypeCode>
     <ram:IssueDateTime>
       <udt:DateTimeString format="102">${issueDate102}</udt:DateTimeString>
     </ram:IssueDateTime>${
@@ -608,4 +611,240 @@ export function validateEn16931Xml(rawXml: string): ParsedEInvoiceSummary {
     warnCount,
     extractedXml: xml,
   };
+}
+
+/** XSD-valid UAE FTA PINT AE Peppol UBL 2.1 XML generator (includes mandatory TaxSubtotal & InvoiceLine) */
+export function generatePintAeUblXml(params: {
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate?: string;
+  sellerName: string;
+  sellerTrn: string;
+  sellerAddress?: string;
+  sellerCity?: string;
+  buyerName: string;
+  buyerTrn: string;
+  buyerAddress?: string;
+  buyerCity?: string;
+  vatRate: number;
+  items: Array<{ description: string; quantity: number; unitCode?: string; unitPrice: number }>;
+}): string {
+  const sellerTrn = (params.sellerTrn || "100482910300003").replace(/[^0-9]/g, "") || "100482910300003";
+  const buyerTrn = (params.buyerTrn || "100591028400003").replace(/[^0-9]/g, "") || "100591028400003";
+  const rate = Number.isFinite(params.vatRate) ? params.vatRate : 5;
+  const taxCat = rate > 0 ? "S" : "Z";
+  const safeItems =
+    params.items.length > 0
+      ? params.items
+      : [{ description: "UAE B2B Professional Services", quantity: 1, unitCode: "C62", unitPrice: 1000 }];
+
+  const lineNetSums = safeItems.map((it) => round2((Number(it.quantity) || 1) * (Number(it.unitPrice) || 0)));
+  const netTotal = round2(lineNetSums.reduce((s, n) => s + n, 0));
+  const vatTotal = round2((netTotal * rate) / 100);
+  const grossTotal = round2(netTotal + vatTotal);
+
+  const linesXml = safeItems
+    .map((it, idx) => {
+      const qty = Number(it.quantity) || 1;
+      const unitPrice = round2(Number(it.unitPrice) || 0);
+      const lineNet = lineNetSums[idx];
+      return `  <cac:InvoiceLine>
+    <cbc:ID>${idx + 1}</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="${escapeXml(it.unitCode || "C62")}">${qty.toFixed(2)}</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="AED">${lineNet.toFixed(2)}</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>${escapeXml(it.description || `Item ${idx + 1}`)}</cbc:Name>
+      <cac:ClassifiedTaxCategory>
+        <cbc:ID>${taxCat}</cbc:ID>
+        <cbc:Percent>${rate.toFixed(2)}</cbc:Percent>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:ClassifiedTaxCategory>
+    </cac:Item>
+    <cac:Price>
+      <cbc:PriceAmount currencyID="AED">${unitPrice.toFixed(2)}</cbc:PriceAmount>
+    </cac:Price>
+  </cac:InvoiceLine>`;
+    })
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:peppol:pint:billing-1@ae-1</cbc:CustomizationID>
+  <cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID>
+  <cbc:ID>${escapeXml(params.invoiceNumber || "AE-2027-0192")}</cbc:ID>
+  <cbc:IssueDate>${escapeXml(params.issueDate || "2027-01-15")}</cbc:IssueDate>
+  <cbc:DueDate>${escapeXml(params.dueDate || params.issueDate || "2027-02-14")}</cbc:DueDate>
+  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
+  <cbc:DocumentCurrencyCode>AED</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cbc:EndpointID schemeID="0235">${sellerTrn}</cbc:EndpointID>
+      <cac:PostalAddress>
+        <cbc:StreetName>${escapeXml(params.sellerAddress || "DIFC Gate Avenue")}</cbc:StreetName>
+        <cbc:CityName>${escapeXml(params.sellerCity || "Dubai")}</cbc:CityName>
+        <cac:Country><cbc:IdentificationCode>AE</cbc:IdentificationCode></cac:Country>
+      </cac:PostalAddress>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>${sellerTrn}</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${escapeXml(params.sellerName || "Al Noor Digital Infrastructure LLC")}</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cbc:EndpointID schemeID="0235">${buyerTrn}</cbc:EndpointID>
+      <cac:PostalAddress>
+        <cbc:StreetName>${escapeXml(params.buyerAddress || "Jebel Ali Free Zone")}</cbc:StreetName>
+        <cbc:CityName>${escapeXml(params.buyerCity || "Dubai")}</cbc:CityName>
+        <cac:Country><cbc:IdentificationCode>AE</cbc:IdentificationCode></cac:Country>
+      </cac:PostalAddress>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>${buyerTrn}</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${escapeXml(params.buyerName || "Emirates Precision Trading FZCO")}</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="AED">${vatTotal.toFixed(2)}</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="AED">${netTotal.toFixed(2)}</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="AED">${vatTotal.toFixed(2)}</cbc:TaxAmount>
+      <cac:TaxCategory>
+        <cbc:ID>${taxCat}</cbc:ID>
+        <cbc:Percent>${rate.toFixed(2)}</cbc:Percent>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:TaxCategory>
+    </cac:TaxSubtotal>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="AED">${netTotal.toFixed(2)}</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="AED">${netTotal.toFixed(2)}</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="AED">${grossTotal.toFixed(2)}</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="AED">${grossTotal.toFixed(2)}</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+${linesXml}
+</Invoice>`;
+}
+
+/** XSD-valid Singapore IRAS/IMDA InvoiceNow PINT SG Peppol UBL 2.1 XML generator (includes TaxSubtotal & InvoiceLine) */
+export function generatePintSgUblXml(params: {
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate?: string;
+  sellerName: string;
+  sellerUen: string;
+  sellerAddress?: string;
+  buyerName: string;
+  buyerUen: string;
+  buyerAddress?: string;
+  gstRate: number;
+  items: Array<{ description: string; quantity: number; unitCode?: string; unitPrice: number }>;
+}): string {
+  const sellerUen = (params.sellerUen || "202012345K").replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "202012345K";
+  const buyerUen = (params.buyerUen || "201898765M").replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "201898765M";
+  const rate = Number.isFinite(params.gstRate) ? params.gstRate : 9;
+  const taxCat = rate > 0 ? "SR" : "ZR";
+  const safeItems =
+    params.items.length > 0
+      ? params.items
+      : [{ description: "Singapore B2B Technical Consulting", quantity: 1, unitCode: "C62", unitPrice: 1000 }];
+
+  const lineNetSums = safeItems.map((it) => round2((Number(it.quantity) || 1) * (Number(it.unitPrice) || 0)));
+  const netTotal = round2(lineNetSums.reduce((s, n) => s + n, 0));
+  const gstTotal = round2((netTotal * rate) / 100);
+  const grossTotal = round2(netTotal + gstTotal);
+
+  const linesXml = safeItems
+    .map((it, idx) => {
+      const qty = Number(it.quantity) || 1;
+      const unitPrice = round2(Number(it.unitPrice) || 0);
+      const lineNet = lineNetSums[idx];
+      return `  <cac:InvoiceLine>
+    <cbc:ID>${idx + 1}</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="${escapeXml(it.unitCode || "C62")}">${qty.toFixed(2)}</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="SGD">${lineNet.toFixed(2)}</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>${escapeXml(it.description || `Item ${idx + 1}`)}</cbc:Name>
+      <cac:ClassifiedTaxCategory>
+        <cbc:ID>${taxCat}</cbc:ID>
+        <cbc:Percent>${rate.toFixed(2)}</cbc:Percent>
+        <cac:TaxScheme><cbc:ID>GST</cbc:ID></cac:TaxScheme>
+      </cac:ClassifiedTaxCategory>
+    </cac:Item>
+    <cac:Price>
+      <cbc:PriceAmount currencyID="SGD">${unitPrice.toFixed(2)}</cbc:PriceAmount>
+    </cac:Price>
+  </cac:InvoiceLine>`;
+    })
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:peppol:pint:billing-1@sg-1</cbc:CustomizationID>
+  <cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID>
+  <cbc:ID>${escapeXml(params.invoiceNumber || "SG-INV-2026-0842")}</cbc:ID>
+  <cbc:IssueDate>${escapeXml(params.issueDate || "2026-12-10")}</cbc:IssueDate>
+  <cbc:DueDate>${escapeXml(params.dueDate || params.issueDate || "2027-01-09")}</cbc:DueDate>
+  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
+  <cbc:DocumentCurrencyCode>SGD</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cbc:EndpointID schemeID="0195">SGUEN${sellerUen}</cbc:EndpointID>
+      <cac:PostalAddress>
+        <cbc:StreetName>${escapeXml(params.sellerAddress || "10 Marina Boulevard")}</cbc:StreetName>
+        <cbc:CityName>Singapore</cbc:CityName>
+        <cac:Country><cbc:IdentificationCode>SG</cbc:IdentificationCode></cac:Country>
+      </cac:PostalAddress>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>${sellerUen}</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>GST</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${escapeXml(params.sellerName || "Marina Bay Cloud Engineering Pte. Ltd.")}</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cbc:EndpointID schemeID="0195">SGUEN${buyerUen}</cbc:EndpointID>
+      <cac:PostalAddress>
+        <cbc:StreetName>${escapeXml(params.buyerAddress || "1 Raffles Place")}</cbc:StreetName>
+        <cbc:CityName>Singapore</cbc:CityName>
+        <cac:Country><cbc:IdentificationCode>SG</cbc:IdentificationCode></cac:Country>
+      </cac:PostalAddress>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${escapeXml(params.buyerName || "Raffles Precision Systems Pte. Ltd.")}</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="SGD">${gstTotal.toFixed(2)}</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="SGD">${netTotal.toFixed(2)}</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="SGD">${gstTotal.toFixed(2)}</cbc:TaxAmount>
+      <cac:TaxCategory>
+        <cbc:ID>${taxCat}</cbc:ID>
+        <cbc:Percent>${rate.toFixed(2)}</cbc:Percent>
+        <cac:TaxScheme><cbc:ID>GST</cbc:ID></cac:TaxScheme>
+      </cac:TaxCategory>
+    </cac:TaxSubtotal>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="SGD">${netTotal.toFixed(2)}</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="SGD">${netTotal.toFixed(2)}</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="SGD">${grossTotal.toFixed(2)}</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="SGD">${grossTotal.toFixed(2)}</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+${linesXml}
+</Invoice>`;
 }

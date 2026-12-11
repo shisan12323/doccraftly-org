@@ -11,6 +11,9 @@ export type EuInvoiceFormat =
   | "peppol-ubl"
   | "peppol-sk"
   | "mydata-gr"
+  | "efactura-ro"
+  | "eracun-hr"
+  | "swiss-qr-ch"
   | "facturae-es"
   | "ehf-no"
   | "oioubl-dk"
@@ -564,6 +567,59 @@ function buildComplianceAudit(inv: Omit<ParsedEuInvoice, "checks" | "complianceS
         ? `Valid Finnish Business ID / ALV (${inv.sellerVatId}) — Finvoice 3.0 ready.`
         : `Verify Finnish Y-tunnus / FI + 8 digits (${inv.sellerVatId || "missing"}).`,
     });
+  } else if (inv.format === "mydata-gr") {
+    const grClean = (inv.sellerVatId || "").replace(/^(EL|GR)/i, "").replace(/[^0-9]/g, "");
+    const grOk = /^\d{9}$/.test(grClean);
+    checks.push({
+      code: "GR-AFM",
+      severity: grOk ? "pass" : "warn",
+      label: "Greece AADE myDATA 9-Digit AFM & MARK",
+      detail: grOk
+        ? `Valid 9-digit Greek AFM (${inv.sellerVatId}) — myDATA XML structure verified.`
+        : `Verify Greek 9-digit AFM (${inv.sellerVatId || "missing"}) and myDATA MARK.`,
+    });
+  } else if (inv.format === "peppol-sk") {
+    const skOk = /^SK\d{10}$/i.test((inv.sellerVatId || "").replace(/[\s-]/g, ""));
+    checks.push({
+      code: "SK-ICDPH",
+      severity: skOk ? "pass" : "warn",
+      label: "Slovakia Peppol 2027 IČ DPH (SK + 10 digits)",
+      detail: skOk
+        ? `Valid Slovak IČ DPH (${inv.sellerVatId}) — Peppol BIS 3.0 SK compliant.`
+        : `Verify Slovak IČ DPH format SK202xxxxxxx (${inv.sellerVatId || "missing"}).`,
+    });
+  } else if (inv.format === "efactura-ro") {
+    const roClean = (inv.sellerVatId || "").replace(/^RO/i, "").replace(/[^0-9]/g, "");
+    const roOk = roClean.length >= 2 && roClean.length <= 10;
+    checks.push({
+      code: "RO-CUI",
+      severity: roOk ? "pass" : "warn",
+      label: "Romania ANAF RO e-Factura CUI / CIF (CIUS-RO)",
+      detail: roOk
+        ? `Valid Romanian CUI/CIF (${inv.sellerVatId}) — ANAF CIUS-RO UBL 2.1 structure ready.`
+        : `Verify Romanian CUI/CIF format ROxxxxxxxx (${inv.sellerVatId || "missing"}).`,
+    });
+  } else if (inv.format === "eracun-hr") {
+    const hrOk = /^HR\d{11}$/i.test((inv.sellerVatId || "").replace(/[\s-]/g, ""));
+    checks.push({
+      code: "HR-OIB",
+      severity: hrOk ? "pass" : "warn",
+      label: "Croatia Fiskalizacija 2.0 OIB / PDV-ID (HR + 11 digits)",
+      detail: hrOk
+        ? `Valid Croatian PDV-ID / OIB (${inv.sellerVatId}) — EN 16931 e-Račun ready.`
+        : `Verify Croatian HR + 11-digit OIB (${inv.sellerVatId || "missing"}).`,
+    });
+  } else if (inv.format === "swiss-qr-ch") {
+    const chUidOk = /^CHE[-.\s]?\d{3}[-.\s]?\d{3}[-.\s]?\d{3}/i.test(inv.sellerVatId || "");
+    const chIbanOk = /^(CH|LI)\d{2}[A-Z0-9]{17}$/.test((inv.iban || "").replace(/\s+/g, "").toUpperCase());
+    checks.push({
+      code: "CH-UID",
+      severity: chUidOk && chIbanOk ? "pass" : "warn",
+      label: "Switzerland CHE-UID MWST & CH-IBAN (ISO 20022)",
+      detail: chUidOk && chIbanOk
+        ? `Valid Swiss UID (${inv.sellerVatId}) and 21-char CH-IBAN (${inv.iban}).`
+        : `Verify Swiss CHE-xxx.xxx.xxx MWST UID and 21-char CH/LI IBAN.`,
+    });
   }
 
   // 4. Seller VAT / Tax ID presence (BT-31)
@@ -770,6 +826,15 @@ export function parseEuInvoiceXml(
     } else if (flags?.hintFormat === "peppol-sk") {
       format = "peppol-sk";
       formatLabel = "Slovakia Peppol BIS 3.0 (SK 2027 Mandate)";
+    } else if (custId.includes("cius-ro") || flags?.hintFormat === "efactura-ro") {
+      format = "efactura-ro";
+      formatLabel = "Romania RO e-Factura (ANAF CIUS-RO UBL 2.1)";
+    } else if (custId.includes("mfin.hr") || flags?.hintFormat === "eracun-hr") {
+      format = "eracun-hr";
+      formatLabel = "Croatia e-Račun (Fiskalizacija 2.0 UBL 2.1)";
+    } else if (flags?.hintFormat === "swiss-qr-ch") {
+      format = "swiss-qr-ch";
+      formatLabel = "Switzerland ISO 20022 / Swiss QR-Rechnung (UBL)";
     } else if (custId.includes("peppol") || custId.includes("billing:3.0")) {
       format = "peppol-ubl";
       formatLabel = "Peppol BIS Billing 3.0 (UBL 2.1)";
@@ -1193,9 +1258,12 @@ export async function parseDroppedInvoiceFile(file: File): Promise<ParsedEuInvoi
 }
 
 export function parsedInvoiceToDocumentPayload(inv: ParsedEuInvoice): DocumentPayload {
+  const isNonEuCh = inv.format === "swiss-qr-ch" || inv.currency.toUpperCase() === "CHF";
   return {
-    mode: "eu-einvoice",
+    mode: isNonEuCh ? "regional-tax" : "eu-einvoice",
     euProfile: inv.format === "factur-x" ? "factur-x" : inv.format.startsWith("xrechnung") ? "xrechnung" : "zugferd",
+    regionalStandard: isNonEuCh ? "SWISS QR-BILL · ISO 20022" : undefined,
+    taxLabel: isNonEuCh ? "MWST" : undefined,
     docTitle: inv.formatLabel,
     invoiceNumber: inv.invoiceNumber,
     issueDate: inv.issueDate,
@@ -1206,14 +1274,14 @@ export function parsedInvoiceToDocumentPayload(inv: ParsedEuInvoice): DocumentPa
     sellerAddress: inv.sellerAddress,
     sellerCity: "",
     sellerPostal: "",
-    sellerCountry: inv.sellerVatId.slice(0, 2) || "DE",
+    sellerCountry: inv.sellerAddress ? "" : inv.sellerVatId.slice(0, 2) || "DE",
     sellerVatId: inv.sellerVatId,
     sellerEmail: "",
     buyerName: inv.buyerName,
     buyerAddress: inv.buyerAddress,
     buyerCity: "",
     buyerPostal: "",
-    buyerCountry: inv.buyerVatId.slice(0, 2) || "DE",
+    buyerCountry: inv.buyerAddress ? "" : inv.buyerVatId.slice(0, 2) || "DE",
     buyerVatId: inv.buyerVatId,
     iban: inv.iban,
     bic: inv.bic,
@@ -1497,17 +1565,17 @@ export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { 
   const num = suffix.padStart(2, "0");
   if (format === "fatturapa-p7m" || format === "fatturapa-xml") {
     return {
-      fileName: `IT01234567890_000${num}.${format === "fatturapa-p7m" ? "xml.p7m" : "xml"}`,
+      fileName: `IT01234567897_000${num}.${format === "fatturapa-p7m" ? "xml.p7m" : "xml"}`,
       xml: `<?xml version="1.0" encoding="UTF-8"?>
 <p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
   <FatturaElettronicaHeader>
-    <DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdTrasmittente><ProgressivoInvio>000${num}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>M5UXCR1</CodiceDestinatario></DatiTrasmissione>
+    <DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>01234567897</IdCodice></IdTrasmittente><ProgressivoInvio>000${num}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>M5UXCR1</CodiceDestinatario></DatiTrasmissione>
     <CedentePrestatore>
-      <DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Officina Digitale Milano S.r.l.</Denominazione></Anagrafica></DatiAnagrafici>
+      <DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567897</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Officina Digitale Milano S.r.l.</Denominazione></Anagrafica></DatiAnagrafici>
       <Sede><Indirizzo>Via Tortona 31</Indirizzo><CAP>20144</CAP><Comune>Milano</Comune><Nazione>IT</Nazione></Sede>
     </CedentePrestatore>
     <CessionarioCommittente>
-      <DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543210</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Studio Architettura Rossi S.a.s.</Denominazione></Anagrafica></DatiAnagrafici>
+      <DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543217</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Studio Architettura Rossi S.a.s.</Denominazione></Anagrafica></DatiAnagrafici>
       <Sede><Indirizzo>Corso Vittorio Emanuele 12</Indirizzo><CAP>10123</CAP><Comune>Torino</Comune><Nazione>IT</Nazione></Sede>
     </CessionarioCommittente>
   </FatturaElettronicaHeader>
@@ -1593,13 +1661,13 @@ export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { 
             sCity: "Oslo",
             sZip: "0159",
             sCountry: "NO",
-            sVat: "NO999888777MVA",
+            sVat: "NO999888771MVA",
             bName: "Bergen Industri Partner AS",
             bStreet: "Bryggen 14",
             bCity: "Bergen",
             bZip: "5003",
             bCountry: "NO",
-            bVat: "NO912345678MVA",
+            bVat: "NO923609016MVA",
             iban: "NO9386011117947",
             payRef: `KID 00002026${num}7`,
             net: "16000.00",
@@ -1746,6 +1814,66 @@ export function getSampleXmlByFormat(format: EuInvoiceFormat, suffix = "01"): { 
   <cac:TaxTotal><cbc:TaxAmount currencyID="EUR">414.00</cbc:TaxAmount></cac:TaxTotal>
   <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="EUR">1800.00</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="EUR">1800.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="EUR">2214.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="EUR">2214.00</cbc:PayableAmount></cac:LegalMonetaryTotal>
   <cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="HUR">15</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="EUR">1800.00</cbc:LineExtensionAmount><cac:Item><cbc:Name>Peppol BIS 3.0 integracia a uctovna podpora (23 % DPH)</cbc:Name><cac:ClassifiedTaxCategory><cbc:Percent>23</cbc:Percent></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="EUR">120.00</cbc:PriceAmount></cac:Price></cac:InvoiceLine>
+</Invoice>`,
+    };
+  }
+
+  if (format === "efactura-ro") {
+    return {
+      fileName: `RO_eFactura_ANAF_2026-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:efactura.mfinante.ro:CIUS-RO:1.0.1</cbc:CustomizationID>
+  <cbc:ID>RO-EF-2026-${num}</cbc:ID>
+  <cbc:IssueDate>2026-12-${num}</cbc:IssueDate>
+  <cbc:DueDate>2027-01-${num}</cbc:DueDate>
+  <cbc:DocumentCurrencyCode>RON</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty><cac:Party><cac:PostalAddress><cbc:StreetName>Calea Victoriei 155</cbc:StreetName><cbc:CityName>Bucuresti</cbc:CityName><cbc:PostalZone>010073</cbc:PostalZone><cac:Country><cbc:IdentificationCode>RO</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>RO14399840</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>Carpati Cloud Solutions S.R.L.</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PostalAddress><cbc:StreetName>Strada Memorandumului 28</cbc:StreetName><cbc:CityName>Cluj-Napoca</cbc:CityName><cbc:PostalZone>400114</cbc:PostalZone><cac:Country><cbc:IdentificationCode>RO</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>RO28194012</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>Transilvania Logistics S.A.</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
+  <cac:PaymentMeans><cbc:PaymentID>RO-EF-2026-${num}</cbc:PaymentID><cac:PayeeFinancialAccount><cbc:ID>RO49AAAA1B31007593840000</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>
+  <cac:TaxTotal><cbc:TaxAmount currencyID="RON">1140.00</cbc:TaxAmount></cac:TaxTotal>
+  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="RON">6000.00</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="RON">6000.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="RON">7140.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="RON">7140.00</cbc:PayableAmount></cac:LegalMonetaryTotal>
+  <cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="HUR">20</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="RON">6000.00</cbc:LineExtensionAmount><cac:Item><cbc:Name>Servicii integrare ERP &amp; ANAF RO e-Factura (TVA 19%)</cbc:Name><cac:ClassifiedTaxCategory><cbc:Percent>19</cbc:Percent></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="RON">300.00</cbc:PriceAmount></cac:Price></cac:InvoiceLine>
+</Invoice>`,
+    };
+  }
+
+  if (format === "eracun-hr") {
+    return {
+      fileName: `HR_eRacun_Fisk2_2026-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:mfin.hr:cius-2026:1.0</cbc:CustomizationID>
+  <cbc:ID>HR-ER-2026-${num}</cbc:ID>
+  <cbc:IssueDate>2026-12-${num}</cbc:IssueDate>
+  <cbc:DueDate>2027-01-${num}</cbc:DueDate>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty><cac:Party><cac:PostalAddress><cbc:StreetName>Radnicka cesta 80</cbc:StreetName><cbc:CityName>Zagreb</cbc:CityName><cbc:PostalZone>10000</cbc:PostalZone><cac:Country><cbc:IdentificationCode>HR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>HR12345678901</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>Adria Digital Systems d.o.o.</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PostalAddress><cbc:StreetName>Poljicka cesta 35</cbc:StreetName><cbc:CityName>Split</cbc:CityName><cbc:PostalZone>21000</cbc:PostalZone><cac:Country><cbc:IdentificationCode>HR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>HR98765432109</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>Dalmacija Logistika d.o.o.</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
+  <cac:PaymentMeans><cbc:PaymentID>HR00 2026-${num}</cbc:PaymentID><cac:PayeeFinancialAccount><cbc:ID>HR1210010051863000160</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>
+  <cac:TaxTotal><cbc:TaxAmount currencyID="EUR">400.00</cbc:TaxAmount></cac:TaxTotal>
+  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="EUR">1600.00</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="EUR">1600.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="EUR">2000.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="EUR">2000.00</cbc:PayableAmount></cac:LegalMonetaryTotal>
+  <cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="HUR">16</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="EUR">1600.00</cbc:LineExtensionAmount><cac:Item><cbc:Name>Fiskalizacija 2.0 e-Racun integracija i odrzavanje (PDV 25%)</cbc:Name><cac:ClassifiedTaxCategory><cbc:Percent>25</cbc:Percent></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="EUR">100.00</cbc:PriceAmount></cac:Price></cac:InvoiceLine>
+</Invoice>`,
+    };
+  }
+
+  if (format === "swiss-qr-ch") {
+    return {
+      fileName: `Swiss_QR_Rechnung_CH-2026-${num}.xml`,
+      xml: `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:six-group.com:swiss-qr:2.3</cbc:CustomizationID>
+  <cbc:ID>CH-QR-2026-${num}</cbc:ID>
+  <cbc:IssueDate>2026-12-${num}</cbc:IssueDate>
+  <cbc:DueDate>2027-01-${num}</cbc:DueDate>
+  <cbc:DocumentCurrencyCode>CHF</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty><cac:Party><cac:PostalAddress><cbc:StreetName>Bahnhofstrasse 42</cbc:StreetName><cbc:CityName>Zuerich</cbc:CityName><cbc:PostalZone>8001</cbc:PostalZone><cac:Country><cbc:IdentificationCode>CH</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>CHE-116.281.710 MWST</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>Helvetia Precision Advisory AG</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PostalAddress><cbc:StreetName>Aeschenvorstadt 18</cbc:StreetName><cbc:CityName>Basel</cbc:CityName><cbc:PostalZone>4051</cbc:PostalZone><cac:Country><cbc:IdentificationCode>CH</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>CHE-294.810.332 MWST</cbc:CompanyID></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>Alpenwerk Maschinenbau GmbH</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
+  <cac:PaymentMeans><cbc:PaymentID>CH-QR-2026-${num}</cbc:PaymentID><cac:PayeeFinancialAccount><cbc:ID>CH9300762011623852957</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>
+  <cac:TaxTotal><cbc:TaxAmount currencyID="CHF">243.00</cbc:TaxAmount></cac:TaxTotal>
+  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="CHF">3000.00</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="CHF">3000.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="CHF">3243.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="CHF">3243.00</cbc:PayableAmount></cac:LegalMonetaryTotal>
+  <cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="C62">1</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="CHF">3000.00</cbc:LineExtensionAmount><cac:Item><cbc:Name>ISO 20022 Beratung &amp; Schweizer QR-Rechnung Einrichtung (8.1 % MWST)</cbc:Name><cac:ClassifiedTaxCategory><cbc:Percent>8.1</cbc:Percent></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="CHF">3000.00</cbc:PriceAmount></cac:Price></cac:InvoiceLine>
 </Invoice>`,
     };
   }

@@ -3,24 +3,35 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, Copy, Download, ShieldCheck } from "lucide-react";
 import type { DocumentPayload } from "@/lib/einvoice-xml";
-import { computeTotals } from "@/lib/einvoice-xml";
+import { computeTotals, generatePintAeUblXml, generatePintSgUblXml } from "@/lib/einvoice-xml";
 import { renderSwissQrBillSvg, renderZatcaQrSvg } from "@/lib/girocode";
-
-function escXml(s: string): string {
-  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
+import { buildCompliancePdf } from "@/lib/pdf-builder";
 
 interface Props {
   slug: string;
   payload: DocumentPayload;
+  locale?: "en" | "de";
 }
 
-export function GovMandateSpotlight({ slug, payload }: Props) {
+function downloadBlob(data: BlobPart, filename: string, mime: string) {
+  const blob = new Blob([data], { type: mime });
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = u;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 1200);
+}
+
+export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
   const totals = useMemo(() => computeTotals(payload), [payload]);
   const [copied, setCopied] = useState(false);
 
   // Swiss QR-Bill state
   const [chIban, setChIban] = useState(payload.iban || "CH93 0076 2011 6238 5295 7");
+  const [chCreditor, setChCreditor] = useState(payload.sellerName || "Helvetia Precision Advisory AG");
   const [chAmount, setChAmount] = useState(String(totals.grossTotal.toFixed(2)));
   const [chCurrency, setChCurrency] = useState<"CHF" | "EUR">(payload.currency === "EUR" ? "EUR" : "CHF");
   const [chMsg, setChMsg] = useState(payload.invoiceNumber || "QR-CH-2026-01");
@@ -32,8 +43,13 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
   const [saVatAmt, setSaVatAmt] = useState(String(totals.taxTotal.toFixed(2)));
 
   // US 1099-NEC / W-9 state
-  const [usTin, setUsTin] = useState(payload.sellerVatId || "84-2910456");
+  const [usPayerName, setUsPayerName] = useState(payload.buyerName || "Horizon FinTech Corp.");
+  const [usPayerTin, setUsPayerTin] = useState((payload.buyerVatId || "47-9081234").replace(/^EIN\s*/i, ""));
+  const [usRecipientName, setUsRecipientName] = useState(payload.sellerName || "Apex Systems Consulting LLC");
+  const [usTin, setUsTin] = useState((payload.sellerVatId || "84-2910456").replace(/^EIN\s*/i, "").replace(/\s*\(.*\)$/, ""));
   const [usAnnualTotal, setUsAnnualTotal] = useState(String(totals.grossTotal.toFixed(2)));
+  const [usTaxWithheld, setUsTaxWithheld] = useState("0.00");
+  const [usBusy, setUsBusy] = useState(false);
 
   // UAE PINT AE state
   const [aeSellerTrn, setAeSellerTrn] = useState("100482910300003");
@@ -48,13 +64,14 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
   const [sgGstRate, setSgGstRate] = useState<"9" | "0">("9");
 
   if (slug === "swiss-qr-bill-rechnung-iso-20022") {
+    const isDe = locale === "de";
     const { payload: spcPayload, svg } = renderSwissQrBillSvg(
       {
         iban: chIban,
-        creditorName: payload.sellerName,
-        creditorStreet: payload.sellerAddress,
-        creditorPostal: payload.sellerPostal,
-        creditorCity: payload.sellerCity,
+        creditorName: chCreditor,
+        creditorStreet: payload.sellerAddress || "Bahnhofstrasse 42",
+        creditorPostal: payload.sellerPostal || "8001",
+        creditorCity: payload.sellerCity || "Zuerich",
         creditorCountry: "CH",
         amount: Number(chAmount) || 0,
         currency: chCurrency,
@@ -84,54 +101,86 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
           <div style={{ flex: "1 1 360px", minWidth: 260 }}>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(220,38,38,0.22)", border: "1px solid rgba(252,165,165,0.45)", padding: "4px 11px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#fecaca", marginBottom: 10 }}>
               <ShieldCheck size={14} aria-hidden="true" />
-              <span>SIX Swiss QR-Bill · ISO 20022 SPC v0200 Live Engine</span>
+              <span>{isDe ? "SIX Schweizer QR-Rechnung · ISO 20022 SPC v0200 Generator" : "SIX Swiss QR-Bill · ISO 20022 SPC v0200 Live Engine"}</span>
             </div>
             <h2 style={{ margin: "0 0 8px", fontSize: "1.35rem", fontWeight: 800, color: "#ffffff" }}>
-              <span>Live Swiss QR-Rechnung Code Generator (with Official Swiss Cross)</span>
+              <span>{isDe ? "Schweizer QR-Rechnung direkt erstellen (mit Schweizer Kreuz)" : "Live Swiss QR-Rechnung Code Generator (with Official Swiss Cross)"}</span>
             </h2>
             <p style={{ margin: "0 0 14px", fontSize: "0.9rem", color: "#e2e8f0", lineHeight: 1.6 }}>
-              <span>Generates a real scannable SIX ISO 20022 SPC v0200 Swiss QR-Bill directly in your browser for PostFinance, UBS, Raiffeisen, and ZKB e-banking apps.</span>
+              <span>
+                {isDe
+                  ? "Erstellt einen echt scanbaren SIX ISO 20022 SPC v0200 Swiss QR-Code lokal im Browser — kompatibel mit PostFinance, UBS, Raiffeisen und ZKB E-Banking."
+                  : "Generates a real scannable SIX ISO 20022 SPC v0200 Swiss QR-Bill directly in your browser for PostFinance, UBS, Raiffeisen, and ZKB e-banking apps."}
+              </span>
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#cbd5e1" }}>
-                <span>Swiss IBAN / QR-IBAN</span>
+                <span>{isDe ? "Zahlungsempfänger (Kreditor)" : "Creditor / Company"}</span>
+                <input value={chCreditor} onChange={(e) => setChCreditor(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#cbd5e1" }}>
+                <span>{isDe ? "Schweizer IBAN / QR-IBAN" : "Swiss IBAN / QR-IBAN"}</span>
                 <input value={chIban} onChange={(e) => setChIban(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#cbd5e1" }}>
-                <span>Amount ({chCurrency})</span>
+                <span>{isDe ? `Betrag (${chCurrency})` : `Amount (${chCurrency})`}</span>
                 <input value={chAmount} onChange={(e) => setChAmount(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#cbd5e1" }}>
-                <span>Currency</span>
+                <span>{isDe ? "Währung" : "Currency"}</span>
                 <select value={chCurrency} onChange={(e) => setChCurrency(e.target.value as "CHF" | "EUR")} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }}>
                   <option value="CHF">CHF</option>
                   <option value="EUR">EUR</option>
                 </select>
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#cbd5e1" }}>
-                <span>Payment Reference</span>
+                <span>{isDe ? "Zahlungsreferenz" : "Payment Reference"}</span>
                 <input value={chMsg} onChange={(e) => setChMsg(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #475569", background: "#0f172a", color: "#fff", fontSize: 14 }} />
               </label>
             </div>
             <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: isChValid ? "#86efac" : "#fde047" }}>
-                {isChValid ? "✓ Valid 21-char CH/LI IBAN format" : "⚠ Enter a 21-character CH/LI IBAN"}
+                {isChValid
+                  ? isDe
+                    ? "✓ Gültiges 21-stelliges CH/LI-IBAN-Format"
+                    : "✓ Valid 21-char CH/LI IBAN format"
+                  : isDe
+                  ? "⚠ Bitte gültige 21-stellige CH/LI-IBAN eingeben"
+                  : "⚠ Enter a 21-character CH/LI IBAN"}
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  const blob = new Blob([svg], { type: "image/svg+xml" });
-                  const u = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = u;
-                  a.download = `swiss-qr-bill-${chMsg.replace(/[^a-zA-Z0-9_-]/g, "") || "ch"}.svg`;
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(u), 1000);
-                }}
+                onClick={() => downloadBlob(svg, `swiss-qr-bill-${chMsg.replace(/[^a-zA-Z0-9_-]/g, "") || "ch"}.svg`, "image/svg+xml")}
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "#dc2626", color: "#fff", border: "none", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
               >
                 <Download size={14} aria-hidden="true" />
-                <span>Download Swiss QR SVG</span>
+                <span>{isDe ? "Swiss QR SVG herunterladen" : "Download Swiss QR SVG"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const netAmt = Number(((Number(chAmount) || 0) / 1.081).toFixed(2));
+                  const { pdfBytes } = await buildCompliancePdf(
+                    {
+                      ...payload,
+                      mode: "regional-tax",
+                      regionalStandard: "SWISS QR-BILL · ISO 20022",
+                      taxLabel: "MWST",
+                      sellerName: chCreditor,
+                      iban: chIban,
+                      currency: chCurrency,
+                      invoiceNumber: chMsg,
+                      paymentNote: chMsg,
+                      items: [{ id: "ch-qr-1", description: chMsg || "Swiss QR-Rechnung Leistung", quantity: 1, unitCode: "C62", unitPrice: netAmt, taxRate: 8.1 }],
+                    },
+                    { watermarked: true }
+                  );
+                  downloadBlob(pdfBytes.buffer as ArrayBuffer, `swiss-qr-rechnung-${chMsg.replace(/[^a-zA-Z0-9_-]/g, "") || "ch"}.pdf`, "application/pdf");
+                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "#ffffff", color: "#0f172a", border: "none", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+              >
+                <Download size={14} aria-hidden="true" />
+                <span>{isDe ? "A4 QR-Rechnung PDF" : "Download Swiss QR-Bill PDF"}</span>
               </button>
               <button
                 type="button"
@@ -143,7 +192,7 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 8, background: "rgba(255,255,255,0.12)", color: "#fff", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}
               >
                 <Copy size={13} aria-hidden="true" />
-                <span>{copied ? "SPC Payload Copied" : "Copy SPC v0200"}</span>
+                <span>{copied ? (isDe ? "SPC kopiert" : "SPC Payload Copied") : (isDe ? "SPC v0200 kopieren" : "Copy SPC v0200")}</span>
               </button>
             </div>
           </div>
@@ -193,7 +242,7 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
               <span>Live ZATCA Fatoora TLV QR Code Generator (15% VAT · SAR)</span>
             </h2>
             <p style={{ margin: "0 0 14px", fontSize: "0.9rem", color: "#d1fae5", lineHeight: 1.6 }}>
-              <span>Encodes Tags 1–5 (Seller Name, 15-Digit VAT Registration Number, ISO Timestamp, Gross Total, 15% VAT Amount) into ZATCA-compliant binary TLV Base64 locally in your browser.</span>
+              <span>Encodes Tags 1–5 (Seller Name, 15-Digit VAT Registration Number, ISO Timestamp, Gross Total, 15% VAT Amount) into scannable ZATCA binary TLV Base64 locally in your browser.</span>
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#a7f3d0" }}>
@@ -219,15 +268,7 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  const blob = new Blob([svg], { type: "image/svg+xml" });
-                  const u = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = u;
-                  a.download = "zatca-fatoora-qr.svg";
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(u), 1000);
-                }}
+                onClick={() => downloadBlob(svg, "zatca-fatoora-qr.svg", "image/svg+xml")}
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "#10b981", color: "#022c22", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
               >
                 <Download size={14} aria-hidden="true" />
@@ -260,9 +301,45 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
 
   if (slug === "us-contractor-1099-nec-invoice-w9") {
     const tinClean = usTin.replace(/[^0-9]/g, "");
+    const payerTinClean = usPayerTin.replace(/[^0-9]/g, "");
     const tinValid = tinClean.length === 9;
-    const annualNum = Number(usAnnualTotal) || 0;
+    const payerTinValid = payerTinClean.length === 9;
+    const annualNum = Math.max(0, Number(usAnnualTotal) || 0);
+    const withheldNum = Math.max(0, Number(usTaxWithheld) || 0);
     const needs1099 = annualNum >= 600;
+
+    const handleDownload1099Pdf = async () => {
+      setUsBusy(true);
+      try {
+        const { pdfBytes } = await buildCompliancePdf(
+          {
+            ...payload,
+            mode: "regional-tax",
+            documentType: "1099-nec",
+            regionalStandard: "IRS FORM 1099-NEC · W-9",
+            sellerName: usRecipientName,
+            sellerVatId: `EIN ${usTin}`,
+            buyerName: usPayerName,
+            buyerVatId: `EIN ${usPayerTin}`,
+            currency: "USD",
+            items: [{ id: "nec-1", description: "Box 1 Nonemployee Compensation (Independent Contractor Services)", quantity: 1, unitCode: "C62", unitPrice: annualNum, taxRate: 0 }],
+            deductions: withheldNum > 0 ? [{ id: "fed-wh", label: "Box 4 Federal Income Tax Withheld", amount: withheldNum }] : [],
+          },
+          { watermarked: false }
+        );
+        downloadBlob(pdfBytes.buffer as ArrayBuffer, `irs-1099-nec-summary-${tinClean.slice(-4) || "2026"}.pdf`, "application/pdf");
+      } finally {
+        setUsBusy(false);
+      }
+    };
+
+    const handleDownload1099Csv = () => {
+      const csv = [
+        "TaxYear,FormType,PayerName,PayerTIN,RecipientName,RecipientTIN,Box1_NonemployeeCompensation_USD,Box4_FederalTaxWithheld_USD,IRS_1099_FilingRequired",
+        `2026,1099-NEC,"${usPayerName.replace(/"/g, '""')}","${usPayerTin}","${usRecipientName.replace(/"/g, '""')}","${usTin}",${annualNum.toFixed(2)},${withheldNum.toFixed(2)},${needs1099 ? "YES" : "NO"}`,
+      ].join("\r\n");
+      downloadBlob("\uFEFF" + csv, `irs-1099-nec-2026-${tinClean.slice(-4) || "summary"}.csv`, "text/csv;charset=utf-8");
+    };
 
     return (
       <section
@@ -278,28 +355,65 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
       >
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(59,130,246,0.25)", border: "1px solid rgba(147,197,253,0.45)", padding: "4px 11px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#bfdbfe", marginBottom: 10 }}>
           <ShieldCheck size={14} aria-hidden="true" />
-          <span>IRS Form 1099-NEC &amp; W-9 Pre-Flight Compliance Checker</span>
+          <span>IRS Form 1099-NEC Copy B &amp; W-9 Live Statement Builder</span>
         </div>
         <h2 style={{ margin: "0 0 8px", fontSize: "1.35rem", fontWeight: 800, color: "#ffffff" }}>
-          <span>Live IRS 1099-NEC Threshold &amp; W-9 EIN/TIN Validator</span>
+          <span>Live IRS 1099-NEC Summary PDF, CSV &amp; W-9 EIN Validator</span>
         </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 12 }}>
-          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "#bfdbfe" }}>
-            <span>Contractor EIN / TIN (9 digits, XX-XXXXXXX)</span>
-            <input value={usTin} onChange={(e) => setUsTin(e.target.value)} style={{ padding: "9px 11px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff", fontSize: 15 }} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginTop: 12 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#bfdbfe" }}>
+            <span>Payer (Client) Legal Name</span>
+            <input value={usPayerName} onChange={(e) => setUsPayerName(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff", fontSize: 14 }} />
           </label>
-          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "#bfdbfe" }}>
-            <span>YTD Nonemployee Compensation (USD)</span>
-            <input value={usAnnualTotal} onChange={(e) => setUsAnnualTotal(e.target.value)} style={{ padding: "9px 11px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff", fontSize: 15 }} />
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#bfdbfe" }}>
+            <span>Payer EIN (9 digits)</span>
+            <input value={usPayerTin} onChange={(e) => setUsPayerTin(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff", fontSize: 14 }} />
           </label>
-          <div style={{ background: "rgba(255,255,255,0.08)", borderRadius: 10, padding: "12px 14px", border: "1px solid rgba(255,255,255,0.16)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: tinValid ? "#86efac" : "#fde047" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#bfdbfe" }}>
+            <span>Contractor (Recipient) Name</span>
+            <input value={usRecipientName} onChange={(e) => setUsRecipientName(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#bfdbfe" }}>
+            <span>Recipient W-9 EIN/TIN (9 digits)</span>
+            <input value={usTin} onChange={(e) => setUsTin(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#bfdbfe" }}>
+            <span>Box 1 · Nonemployee Comp (USD)</span>
+            <input value={usAnnualTotal} onChange={(e) => setUsAnnualTotal(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#bfdbfe" }}>
+            <span>Box 4 · Federal Tax Withheld (USD)</span>
+            <input value={usTaxWithheld} onChange={(e) => setUsTaxWithheld(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #3b82f6", background: "#0f172a", color: "#fff", fontSize: 14 }} />
+          </label>
+        </div>
+        <div style={{ marginTop: 14, display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", background: "rgba(255,255,255,0.08)", borderRadius: 12, padding: "12px 14px", border: "1px solid rgba(255,255,255,0.16)" }}>
+          <div style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, color: tinValid && payerTinValid ? "#86efac" : "#fde047" }}>
               <CheckCircle2 size={15} aria-hidden="true" />
-              <span>{tinValid ? "9-Digit EIN/TIN Format Valid" : "Enter 9-digit EIN/SSN on W-9"}</span>
+              <span>{tinValid && payerTinValid ? "Both Payer & Recipient 9-Digit EIN/TIN Valid" : "Enter valid 9-digit EIN/TIN for Payer & Recipient"}</span>
             </div>
-            <div style={{ marginTop: 6, fontSize: 12.5, color: "#e2e8f0" }}>
-              <span>{needs1099 ? "⚠ ≥ $600 YTD: Payer must file IRS Form 1099-NEC by Jan 31 (collect signed Form W-9 before payout)." : "Below $600 IRS Form 1099-NEC filing threshold (keep W-9 on file for audit trail)."}</span>
-            </div>
+            <span style={{ color: "#e2e8f0" }}>
+              {needs1099 ? "⚠ ≥ $600 YTD: Payer must file IRS Form 1099-NEC by Jan 31 (collect signed Form W-9 before payout)." : "Below $600 IRS Form 1099-NEC filing threshold (retain W-9 on file)."}
+            </span>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button
+              type="button"
+              disabled={usBusy}
+              onClick={() => void handleDownload1099Pdf()}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
+            >
+              <Download size={14} aria-hidden="true" />
+              <span>{usBusy ? "Building PDF..." : "Download 1099-NEC Statement PDF"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownload1099Csv}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+            >
+              <Download size={14} aria-hidden="true" />
+              <span>Download IRS 1099 CSV</span>
+            </button>
           </div>
         </div>
       </section>
@@ -315,19 +429,22 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
     const rateNum = Number(aeVatRate) || 0;
     const vatNum = Number(((netNum * rateNum) / 100).toFixed(2));
     const grossNum = Number((netNum + vatNum).toFixed(2));
-    const pintAeXml = `<?xml version="1.0" encoding="UTF-8"?>
-<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
-  <cbc:CustomizationID>urn:peppol:pint:billing-1@ae-1</cbc:CustomizationID>
-  <cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID>
-  <cbc:ID>${escXml(payload.invoiceNumber || "AE-2027-0192")}</cbc:ID>
-  <cbc:IssueDate>${escXml(payload.issueDate || "2027-01-15")}</cbc:IssueDate>
-  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
-  <cbc:DocumentCurrencyCode>AED</cbc:DocumentCurrencyCode>
-  <cac:AccountingSupplierParty><cac:Party><cbc:EndpointID schemeID="0235">${cleanSellerTrn || "100482910300003"}</cbc:EndpointID><cac:PartyTaxScheme><cbc:CompanyID>${cleanSellerTrn || "100482910300003"}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>${escXml(payload.sellerName || "Al Noor Digital Infrastructure LLC")}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
-  <cac:AccountingCustomerParty><cac:Party><cbc:EndpointID schemeID="0235">${cleanBuyerTrn || "100591028400003"}</cbc:EndpointID><cac:PartyTaxScheme><cbc:CompanyID>${cleanBuyerTrn || "100591028400003"}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>${escXml(payload.buyerName || "Emirates Precision Trading FZCO")}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
-  <cac:TaxTotal><cbc:TaxAmount currencyID="AED">${vatNum.toFixed(2)}</cbc:TaxAmount></cac:TaxTotal>
-  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="AED">${netNum.toFixed(2)}</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="AED">${netNum.toFixed(2)}</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="AED">${grossNum.toFixed(2)}</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="AED">${grossNum.toFixed(2)}</cbc:PayableAmount></cac:LegalMonetaryTotal>
-</Invoice>`;
+
+    const pintAeXml = generatePintAeUblXml({
+      invoiceNumber: payload.invoiceNumber || "AE-2027-0192",
+      issueDate: payload.issueDate || "2027-01-15",
+      dueDate: payload.dueDate || "2027-02-14",
+      sellerName: payload.sellerName || "Al Noor Digital Infrastructure LLC",
+      sellerTrn: cleanSellerTrn || "100482910300003",
+      sellerAddress: payload.sellerAddress,
+      sellerCity: payload.sellerCity,
+      buyerName: payload.buyerName || "Emirates Precision Trading FZCO",
+      buyerTrn: cleanBuyerTrn || "100591028400003",
+      buyerAddress: payload.buyerAddress,
+      buyerCity: payload.buyerCity,
+      vatRate: rateNum,
+      items: [{ description: payload.items[0]?.description || "Cloud Security Architecture & PINT AE Readiness Audit", quantity: 1, unitCode: "C62", unitPrice: netNum }],
+    });
 
     return (
       <section
@@ -380,15 +497,7 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
           </div>
           <button
             type="button"
-            onClick={() => {
-              const blob = new Blob([pintAeXml], { type: "application/xml;charset=utf-8" });
-              const u = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = u;
-              a.download = `uae-pint-ae-${cleanSellerTrn.slice(-6) || "2027"}.xml`;
-              a.click();
-              setTimeout(() => URL.revokeObjectURL(u), 1000);
-            }}
+            onClick={() => downloadBlob(pintAeXml, `uae-pint-ae-${cleanSellerTrn.slice(-6) || "2027"}.xml`, "application/xml;charset=utf-8")}
             style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 15px", borderRadius: 8, background: "#f59e0b", color: "#1c1917", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
           >
             <Download size={14} aria-hidden="true" />
@@ -409,19 +518,20 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
     const rateNum = Number(sgGstRate) || 0;
     const gstNum = Number(((netNum * rateNum) / 100).toFixed(2));
     const grossNum = Number((netNum + gstNum).toFixed(2));
-    const pintSgXml = `<?xml version="1.0" encoding="UTF-8"?>
-<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
-  <cbc:CustomizationID>urn:peppol:pint:billing-1@sg-1</cbc:CustomizationID>
-  <cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID>
-  <cbc:ID>${escXml(payload.invoiceNumber || "SG-INV-2026-0842")}</cbc:ID>
-  <cbc:IssueDate>${escXml(payload.issueDate || "2026-12-10")}</cbc:IssueDate>
-  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
-  <cbc:DocumentCurrencyCode>SGD</cbc:DocumentCurrencyCode>
-  <cac:AccountingSupplierParty><cac:Party><cbc:EndpointID schemeID="0195">SGUEN${cleanUen || "202012345K"}</cbc:EndpointID><cac:PartyTaxScheme><cbc:CompanyID>${cleanUen || "202012345K"}</cbc:CompanyID><cac:TaxScheme><cbc:ID>GST</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>${escXml(payload.sellerName || "Marina Bay Cloud Engineering Pte. Ltd.")}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
-  <cac:AccountingCustomerParty><cac:Party><cbc:EndpointID schemeID="0195">SGUEN${cleanBuyerUen || "201898765M"}</cbc:EndpointID><cac:PartyLegalEntity><cbc:RegistrationName>${escXml(payload.buyerName || "Raffles Precision Systems Pte. Ltd.")}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
-  <cac:TaxTotal><cbc:TaxAmount currencyID="SGD">${gstNum.toFixed(2)}</cbc:TaxAmount></cac:TaxTotal>
-  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="SGD">${netNum.toFixed(2)}</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="SGD">${netNum.toFixed(2)}</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="SGD">${grossNum.toFixed(2)}</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="SGD">${grossNum.toFixed(2)}</cbc:PayableAmount></cac:LegalMonetaryTotal>
-</Invoice>`;
+
+    const pintSgXml = generatePintSgUblXml({
+      invoiceNumber: payload.invoiceNumber || "SG-INV-2026-0842",
+      issueDate: payload.issueDate || "2026-12-10",
+      dueDate: payload.dueDate || "2027-01-09",
+      sellerName: payload.sellerName || "Marina Bay Cloud Engineering Pte. Ltd.",
+      sellerUen: cleanUen || "202012345K",
+      sellerAddress: payload.sellerAddress,
+      buyerName: payload.buyerName || "Raffles Precision Systems Pte. Ltd.",
+      buyerUen: cleanBuyerUen || "201898765M",
+      buyerAddress: payload.buyerAddress,
+      gstRate: rateNum,
+      items: [{ description: payload.items[0]?.description || "Enterprise Data Platform Maintenance & InvoiceNow Integration", quantity: 1, unitCode: "C62", unitPrice: netNum }],
+    });
 
     return (
       <section
@@ -474,19 +584,11 @@ export function GovMandateSpotlight({ slug, payload }: Props) {
           </div>
           <button
             type="button"
-            onClick={() => {
-              const blob = new Blob([pintSgXml], { type: "application/xml;charset=utf-8" });
-              const u = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = u;
-              a.download = `singapore-invoicenow-${cleanUen || "sg"}.xml`;
-              a.click();
-              setTimeout(() => URL.revokeObjectURL(u), 1000);
-            }}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 15px", borderRadius: 8, background: "#e11d48", color: "#fff", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
+            onClick={() => downloadBlob(pintSgXml, `sg-invoicenow-pint-${cleanUen || "2026"}.xml`, "application/xml;charset=utf-8")}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 15px", borderRadius: 8, background: "#f43f5e", color: "#fff", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
           >
             <Download size={14} aria-hidden="true" />
-            <span>Download PINT SG InvoiceNow XML</span>
+            <span>Download PINT SG UBL 2.1 XML</span>
           </button>
         </div>
       </section>

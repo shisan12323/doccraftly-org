@@ -37,8 +37,9 @@ interface DocumentWorkbenchProps {
   templateSlug?: string;
 }
 
-const MODE_TABS: { id: DocumentPayload["mode"]; label: string; icon: "eu" | "val" | "jp" | "exp" | "rec" }[] = [
+const MODE_TABS: { id: DocumentPayload["mode"]; label: string; icon: "eu" | "reg" | "val" | "jp" | "exp" | "rec" }[] = [
   { id: "eu-einvoice", label: "EU EN 16931 E-Invoice", icon: "eu" },
+  { id: "regional-tax", label: "Global & Regional Tax", icon: "reg" },
   { id: "validator", label: "XML / PDF Validator", icon: "val" },
   { id: "japan-invoice", label: "Japan Qualified Invoice", icon: "jp" },
   { id: "commercial-export", label: "Commercial & Export", icon: "exp" },
@@ -212,6 +213,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
 
   const giroCode = useMemo(() => {
     if (doc.mode !== "eu-einvoice") return null;
+    if ((doc.currency || "EUR").toUpperCase() !== "EUR") return null;
     if (doc.iban.replace(/\s+/g, "").length < 12) return null;
     return renderGiroCodeSvg(
       {
@@ -223,7 +225,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
       },
       112
     );
-  }, [doc.mode, doc.sellerName, doc.iban, doc.bic, doc.paymentNote, doc.invoiceNumber, totals.grossTotal]);
+  }, [doc.mode, doc.currency, doc.sellerName, doc.iban, doc.bic, doc.paymentNote, doc.invoiceNumber, totals.grossTotal]);
 
   const japanRegValid = /^T\d{13}$/.test((doc.japanRegNumber || "").trim());
 
@@ -310,16 +312,26 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
     setBusy(true);
     setStatus(null);
     try {
-      const deductRes = await fetch("/api/credits/deduct", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          amount: 1,
-          reason: asZip ? "clean_zip_export" : "clean_pdf_export",
-          refId: doc.invoiceNumber,
-        }),
-      });
+      const doDeduct = () =>
+        fetch("/api/credits/deduct", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            amount: 1,
+            reason: asZip ? "clean_zip_export" : "clean_pdf_export",
+            refId: doc.invoiceNumber,
+          }),
+        });
+      let deductRes = await doDeduct();
+      if (deductRes.status === 401) {
+        const guestRes = await fetch("/api/auth/guest", { method: "POST", credentials: "same-origin" });
+        if (guestRes.ok) {
+          const gData = (await guestRes.json().catch(() => ({}))) as { user?: { id: string; email: string; displayName: string; credits: number; isGuest: boolean } };
+          if (gData.user) window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: gData.user } }));
+          deductRes = await doDeduct();
+        }
+      }
 
       const deductJson = (await deductRes.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -598,7 +610,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                   disabled={aiBusy !== null}
                   className="dc-btn dc-btn-teal dc-btn-sm"
                 >
-                  {aiBusy === "audit" ? "Checking..." : "Run Audit"}
+                  <span>{aiBusy === "audit" ? "Checking..." : "Run Audit"}</span>
                 </button>
               </div>
               {!auditReport ? (
@@ -663,6 +675,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
               }}
             >
               {tab.icon === "eu" && <ShieldCheck size={16} />}
+              {tab.icon === "reg" && <Globe2 size={16} />}
               {tab.icon === "val" && <FileCheck2 size={16} />}
               {tab.icon === "jp" && <Globe2 size={16} />}
               {tab.icon === "exp" && <Package size={16} />}
@@ -1282,6 +1295,8 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                   <div style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--dc-primary)", textTransform: "uppercase" }}>
                     {doc.mode === "eu-einvoice"
                       ? `EN 16931 · ${doc.euProfile.toUpperCase()}`
+                      : doc.mode === "regional-tax"
+                      ? doc.regionalStandard || "REGIONAL TAX INVOICE"
                       : doc.mode === "japan-invoice"
                       ? `NTA ${doc.japanRegNumber}`
                       : doc.mode === "commercial-export"

@@ -134,7 +134,7 @@ export function AuthClient() {
           {error && <div className="dc-status-banner dc-status-err">{error}</div>}
 
           <button type="submit" className="dc-btn dc-btn-primary" disabled={busy}>
-            {busy ? "Processing..." : tab === "register" ? "Create Account & Claim 10 Credits" : "Sign In"}
+            <span>{busy ? "Processing..." : tab === "register" ? "Create Account & Claim 2 Free Credits" : "Sign In"}</span>
           </button>
         </form>
 
@@ -144,7 +144,7 @@ export function AuthClient() {
 
         <button type="button" className="dc-btn dc-btn-teal" style={{ width: "100%" }} disabled={busy} onClick={handleGuest}>
           <Zap size={16} />
-          <span>Start Instant Guest Account (10 Welcome Credits)</span>
+          <span>Start Instant Guest Account (2 Free Trial Credits)</span>
         </button>
       </div>
     </div>

@@ -20,10 +20,10 @@ export async function GET() {
     `- [Contact Support](${SITE_URL}/contact)`,
     ...NON_DEFAULT_LOCALES.map((loc) => `- [Localized Workbench (${loc.toUpperCase()})](${SITE_URL}/${loc})`),
     "",
-    `## 22 European & Nordic Browser-Local XML & .P7M Invoice Viewers (11 Languages)`,
+    `## ${EU_VIEWER_PAGES.length} European & Nordic Browser-Local XML & .P7M Invoice Viewers`,
     ...EU_VIEWER_PAGES.map((v) => `- [${v.h1}](${SITE_URL}${v.path}): ${v.metaDescription}`),
     "",
-    `## 28 Compliance Document Templates`,
+    `## ${DOC_TEMPLATES.length} Compliance Document Templates`,
     ...DOC_TEMPLATES.map((t) => `- [${t.h1}](${SITE_URL}/templates/${t.slug}): ${t.metaDescription}`),
     "",
   ];

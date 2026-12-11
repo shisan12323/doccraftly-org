@@ -88,7 +88,7 @@ interface QrVersionSpec {
   align: number[];
 }
 
-// EC Level M specs for Versions 1..10 (supports up to 213 bytes — more than enough for GiroCode)
+// EC Level M specs for Versions 1..15 (supports up to 412 bytes — covers GiroCode, Swiss QR-Bill & ZATCA TLV)
 const QR_SPECS_M: QrVersionSpec[] = [
   { version: 1, size: 21, dataCodewords: 16, ecPerBlock: 10, blocks: [[1, 16]], align: [] },
   { version: 2, size: 25, dataCodewords: 28, ecPerBlock: 16, blocks: [[1, 28]], align: [6, 18] },
@@ -100,6 +100,11 @@ const QR_SPECS_M: QrVersionSpec[] = [
   { version: 8, size: 49, dataCodewords: 154, ecPerBlock: 22, blocks: [[2, 38], [2, 39]], align: [6, 24, 42] },
   { version: 9, size: 53, dataCodewords: 182, ecPerBlock: 22, blocks: [[3, 36], [2, 37]], align: [6, 26, 46] },
   { version: 10, size: 57, dataCodewords: 216, ecPerBlock: 26, blocks: [[4, 43], [1, 44]], align: [6, 28, 50] },
+  { version: 11, size: 61, dataCodewords: 254, ecPerBlock: 30, blocks: [[1, 50], [4, 51]], align: [6, 30, 54] },
+  { version: 12, size: 65, dataCodewords: 290, ecPerBlock: 22, blocks: [[6, 36], [2, 37]], align: [6, 32, 58] },
+  { version: 13, size: 69, dataCodewords: 334, ecPerBlock: 22, blocks: [[8, 37], [1, 38]], align: [6, 34, 62] },
+  { version: 14, size: 73, dataCodewords: 365, ecPerBlock: 24, blocks: [[4, 40], [5, 41]], align: [6, 26, 46, 66] },
+  { version: 15, size: 77, dataCodewords: 415, ecPerBlock: 24, blocks: [[5, 41], [5, 42]], align: [6, 26, 48, 70] },
 ];
 
 function selectVersion(byteLen: number): QrVersionSpec {
@@ -177,12 +182,17 @@ const FORMAT_STRINGS_M = [
   0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0,
 ];
 
-// Precomputed 18-bit version info strings for Versions 7..10
+// Precomputed 18-bit BCH(18,6) version info strings for Versions 7..15
 const VERSION_STRINGS: Record<number, number> = {
   7: 0x07c94,
   8: 0x085bc,
   9: 0x09a99,
   10: 0x0a4d3,
+  11: 0x0bbf6,
+  12: 0x0c762,
+  13: 0x0d847,
+  14: 0x0e60d,
+  15: 0x0f928,
 };
 
 export function encodeQrMatrix(text: string): boolean[][] {
@@ -225,10 +235,14 @@ export function encodeQrMatrix(text: string): boolean[][] {
     setFunc(i, 6, i % 2 === 0);
   }
 
-  // Alignment patterns
+  // Alignment patterns (skip ONLY centers overlapping the three Finder corners — NEVER skip row 6 / col 6 timing coordinates!)
   for (const rCenter of spec.align) {
     for (const cCenter of spec.align) {
-      if (isFunc[rCenter][cCenter]) continue;
+      const overlapsFinder =
+        (rCenter <= 8 && cCenter <= 8) ||
+        (rCenter <= 8 && cCenter >= size - 9) ||
+        (rCenter >= size - 9 && cCenter <= 8);
+      if (overlapsFinder) continue;
       for (let dr = -2; dr <= 2; dr++) {
         for (let dc = -2; dc <= 2; dc++) {
           const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
@@ -297,8 +311,10 @@ export function encodeQrMatrix(text: string): boolean[][] {
   setFunc(7, 8, ((fmt >>> 6) & 1) === 1);
   for (let i = 0; i < 6; i++) setFunc(5 - i, 8, ((fmt >>> (5 - i)) & 1) === 1);
 
+  // Top-right horizontal copy: bits 0..7 from right edge inward
   for (let i = 0; i < 8; i++) setFunc(8, size - 1 - i, ((fmt >>> i) & 1) === 1);
-  for (let i = 0; i < 7; i++) setFunc(size - 7 + i, 8, ((fmt >>> (14 - i)) & 1) === 1);
+  // Bottom-left vertical copy: bits 14..8 from bottom edge upward (ISO/IEC 18004 Fig. 25)
+  for (let i = 0; i < 7; i++) setFunc(size - 1 - i, 8, ((fmt >>> (14 - i)) & 1) === 1);
 
   return grid.map((row) => row.map((v) => v === 1));
 }
