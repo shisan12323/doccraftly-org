@@ -16,8 +16,12 @@ export function SiteFooter() {
               Browser-native compliance invoice workbench for EU EN 16931 (ZUGFeRD 2.3, XRechnung 3.0, Factur-X), EPC
               GiroCode SEPA QR, Japan Qualified Invoices, and International Export Documents.
             </p>
-            <p style={{ margin: 0, fontSize: "0.86rem" }}>
-              Support: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+            <p style={{ margin: "0 0 8px", fontSize: "0.86rem" }}>
+              Support: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> · 7-Day 100% Money-Back Guarantee
+            </p>
+            <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", lineHeight: 1.5 }}>
+              Independent software utility. Not affiliated with or endorsed by the IRS, German Federal Ministry of Finance,
+              SIX Group, ZATCA, UAE FTA, IRAS, or Peppol Authority.
             </p>
           </div>
 

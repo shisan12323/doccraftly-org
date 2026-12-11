@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { PaywallModal } from "@/components/PaywallModal";
+import { loadDraftState, saveDraftState, trackFunnelEvent } from "@/lib/tracking";
 import {
   FileCheck2,
   FileCode2,
@@ -72,6 +74,23 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null);
   const [showXml, setShowXml] = useState(false);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [paywallLabel, setPaywallLabel] = useState("Clean Unwatermarked PDF/A-3 + Embedded EN 16931 XML");
+  const draftKey = `dc_wb_${templateSlug || initialPayload.mode}`;
+  const draftHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const saved = loadDraftState<DocumentPayload>(draftKey);
+    if (saved && saved.mode === initialPayload.mode && Array.isArray(saved.items) && saved.items.length > 0) {
+      setDoc((prev) => ({ ...prev, ...saved }));
+    }
+    draftHydratedRef.current = true;
+  }, [draftKey, initialPayload.mode]);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    saveDraftState(draftKey, doc);
+  }, [draftKey, doc]);
   const [workbenchTab, setWorkbenchTab] = useState<"ai" | "classic">("ai");
   const [aiRawText, setAiRawText] = useState("");
   const [aiBusy, setAiBusy] = useState<"extract" | "audit" | null>(null);
@@ -297,9 +316,10 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
     try {
       const { pdfBytes } = await buildCompliancePdf(doc, { watermarked: true });
       triggerDownload(pdfBytes, `${safeSlugName}-draft.pdf`, "application/pdf");
+      trackFunnelEvent("preview_generated", { mode: doc.mode, template: templateSlug || "home" });
       setStatus({
         kind: "ok",
-        text: "Watermarked draft PDF downloaded. Use 1 credit to export clean unwatermarked PDF/A-3 + XML + ZIP.",
+        text: "Free watermarked draft PDF downloaded. Unlock a permanent one-time pack from $19 to export clean unwatermarked PDF/A-3 + XML + ZIP.",
       });
     } catch {
       setStatus({ kind: "err", text: "Unable to build PDF. Please check your entries." });
@@ -341,11 +361,18 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
       };
 
       if (!deductRes.ok) {
+        saveDraftState(draftKey, doc);
+        setPaywallLabel(
+          asZip
+            ? `Clean ZIP Bundle (${safeSlugName}.pdf + EN 16931 XML)`
+            : `Clean Unwatermarked PDF/A-3 (${safeSlugName}.pdf)`
+        );
+        setPaywallOpen(true);
         setStatus({
           kind: "warn",
           text:
             deductJson.error ||
-            "Sign in or start a free guest account (2 free trial credits) to export unwatermarked files.",
+            "Unlock clean unwatermarked PDF/A-3 + XML exports with a permanent one-time pack starting at $19 (your draft is saved).",
         });
         return;
       }
@@ -390,29 +417,65 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
     setStatus(null);
     try {
       const { pdfBytes, xmlString } = await buildCompliancePdf(doc, { watermarked: false });
-      const res = await fetch("/api/documents", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          docMode: doc.mode,
-          templateSlug: templateSlug || null,
-          title: doc.docTitle || "Compliance Document",
-          docNumber: doc.invoiceNumber,
-          currency: doc.currency,
-          totalAmount:
-            doc.mode === "receipt-payslip" && doc.payslipMode === "payslip" ? totals.netPay : totals.grossTotal,
-          payload: doc,
-          pdfBase64: uint8ToBase64(pdfBytes),
-          xmlContent: xmlString || undefined,
-        }),
+      const payloadBody = JSON.stringify({
+        docMode: doc.mode,
+        templateSlug: templateSlug || null,
+        title: doc.docTitle || "Compliance Document",
+        docNumber: doc.invoiceNumber,
+        currency: doc.currency,
+        totalAmount:
+          doc.mode === "receipt-payslip" && doc.payslipMode === "payslip" ? totals.netPay : totals.grossTotal,
+        payload: doc,
+        pdfBase64: uint8ToBase64(pdfBytes),
+        xmlContent: xmlString || undefined,
       });
-      const json = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      const sendArchive = () =>
+        fetch("/api/documents", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: payloadBody,
+        });
+      let res = await sendArchive();
+      if (res.status === 401) {
+        const guestRes = await fetch("/api/auth/guest", { method: "POST", credentials: "same-origin" });
+        if (guestRes.ok) {
+          const gData = (await guestRes.json().catch(() => ({}))) as { user?: unknown };
+          if (gData.user) window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: gData.user } }));
+          res = await sendArchive();
+        }
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        balance?: number;
+        user?: unknown;
+        error?: string;
+      };
+      if (res.status === 402) {
+        saveDraftState(draftKey, doc);
+        setPaywallLabel("Archive Clean PDF/A-3 + XML to Cloud Library");
+        setPaywallOpen(true);
+        setStatus({
+          kind: "warn",
+          text:
+            json.error ||
+            "Unlock Cloud Library clean PDF/A-3 + XML archiving with a permanent one-time pack starting at $19 (your draft is saved).",
+        });
+        return;
+      }
       if (!res.ok) {
         setStatus({ kind: "warn", text: json.error || "Sign in to save documents to your cloud library." });
         return;
       }
-      setStatus({ kind: "ok", text: `Archived to your private library (${json.id}). View anytime in Library.` });
+      if (json.user) {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: json.user } }));
+      } else if (typeof json.balance === "number") {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { credits: json.balance } }));
+      }
+      setStatus({
+        kind: "ok",
+        text: `Clean PDF/A-3 archived to your private library (${json.id}) · 1 credit used${typeof json.balance === "number" ? ` · Remaining: ${json.balance}` : ""}.`,
+      });
     } catch {
       setStatus({ kind: "err", text: "Could not archive document." });
     } finally {
@@ -420,10 +483,58 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
     }
   };
 
-  const handleDownloadXmlOnly = () => {
+  const handleDownloadXmlOnly = async () => {
     if (!generatedXml) return;
-    triggerDownload(new TextEncoder().encode(generatedXml), `${safeSlugName}-en16931.xml`, "application/xml");
-    setStatus({ kind: "ok", text: "EN 16931 UN/CEFACT CII XML downloaded." });
+    setBusy(true);
+    setStatus(null);
+    try {
+      const doDeduct = () =>
+        fetch("/api/credits/deduct", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ amount: 1, reason: "clean_xml_export", refId: doc.invoiceNumber }),
+        });
+      let res = await doDeduct();
+      if (res.status === 401) {
+        const guestRes = await fetch("/api/auth/guest", { method: "POST", credentials: "same-origin" });
+        if (guestRes.ok) {
+          const gData = (await guestRes.json().catch(() => ({}))) as { user?: unknown };
+          if (gData.user) window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: gData.user } }));
+          res = await doDeduct();
+        }
+      }
+      const deductJson = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        balance?: number;
+        user?: unknown;
+        error?: string;
+      };
+      if (!res.ok) {
+        saveDraftState(draftKey, doc);
+        setPaywallLabel(`Clean EN 16931 UN/CEFACT CII XML (${safeSlugName}-en16931.xml)`);
+        setPaywallOpen(true);
+        setStatus({
+          kind: "warn",
+          text: deductJson.error || "Unlock clean raw EN 16931 XML downloads with a one-time credit pack starting at $19.",
+        });
+        return;
+      }
+      if (deductJson.user) {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: deductJson.user } }));
+      } else if (typeof deductJson.balance === "number") {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { credits: deductJson.balance } }));
+      }
+      triggerDownload(new TextEncoder().encode(generatedXml), `${safeSlugName}-en16931.xml`, "application/xml");
+      setStatus({
+        kind: "ok",
+        text: `Clean EN 16931 UN/CEFACT CII XML downloaded (1 credit used · Remaining balance: ${deductJson.balance ?? 0}).`,
+      });
+    } catch {
+      setStatus({ kind: "err", text: "Unable to export XML right now. Please try again." });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleValidatorFile = async (file: File | null) => {
@@ -1458,7 +1569,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                   onClick={handleSaveToLibrary}
                 >
                   <CloudUpload size={16} />
-                  <span>Save to R2 Library</span>
+                  <span>Archive Clean PDF (1 Credit)</span>
                 </button>
               </div>
 
@@ -1475,21 +1586,35 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                   <button
                     type="button"
                     className="dc-btn dc-btn-ghost dc-btn-sm"
-                    onClick={handleDownloadXmlOnly}
+                    disabled={busy}
+                    onClick={() => void handleDownloadXmlOnly()}
                   >
                     <Download size={15} />
-                    <span>Download Raw XML</span>
+                    <span>Download Raw XML (1 Credit)</span>
                   </button>
                 </div>
               )}
 
               {status && (
                 <div className={`dc-status-banner dc-status-${status.kind}`}>
-                  {status.text}{" "}
+                  <span>{status.text}</span>{" "}
                   {status.kind === "warn" && (
-                    <Link href="/auth" style={{ textDecoration: "underline", marginLeft: 6 }}>
-                      Sign In / 10 Free Credits →
-                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setPaywallOpen(true)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        padding: 0,
+                        color: "inherit",
+                        fontWeight: 800,
+                        textDecoration: "underline",
+                        cursor: "pointer",
+                        marginLeft: 6,
+                      }}
+                    >
+                      Unlock One-Time Pack ($19) →
+                    </button>
                   )}
                 </div>
               )}
@@ -1503,6 +1628,14 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
           </div>
         </div>
       )}
+
+      <PaywallModal
+        open={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        deliverableLabel={paywallLabel}
+        onFallbackDraft={() => void handleDraftDownload()}
+        fallbackDraftLabel="Download Free Watermarked Sample PDF First"
+      />
     </section>
   );
 }

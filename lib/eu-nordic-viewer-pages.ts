@@ -88,7 +88,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Autónomos con clientes europeos", badge: "Multi-estándar UE", scenario: "Reciben tanto Facturae español como ZUGFeRD alemán o Factur-X francés.", outcome: "Un solo visor local abre todos los estándares europeos sin cuotas mensuales." },
     ],
     h2Pricing: "Créditos únicos sin suscripción — Paga solo al exportar",
-    pricingSub: "Cada visitante dispone de 2 créditos de prueba gratis. Los paquetes únicos ($9 / $24 / $59) nunca caducan.",
+    pricingSub: "Vista previa y borrador PDF gratis sin registro. Paquetes únicos ($19 / $39 / $79) para exportación limpia sin caducidad.",
     h2Faq: "Preguntas frecuentes sobre Facturae XML",
     faqs: [
       { question: "¿Cómo abrir un archivo Facturae .xml sin instalar programas?", answer: "Solo tienes que arrastrar el archivo .xml al recuadro superior. DocCraftly lo interpreta directamente en tu navegador sin subir datos ni instalar Java." },
@@ -186,7 +186,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Equipos de Compras", badge: "Revisión de Líneas", scenario: "Revisan precios unitarios y cantidades de pedidos facturados en Facturae XML.", outcome: "Tabla de líneas clara y exportación inmediata a PDF." },
     ],
     h2Pricing: "Paquetes de créditos únicos — Sin suscripciones",
-    pricingSub: "Empieza con 2 créditos gratis. Los créditos comprados ($9 / $24 / $59) no caducan nunca.",
+    pricingSub: "Prueba la vista previa y el borrador gratis. Paquetes únicos ($19 / $39 / $79) sin suscripción ni caducidad.",
     h2Faq: "Preguntas frecuentes — Facturae XML a PDF",
     faqs: [
       { question: "¿Puedo convertir Facturae a PDF gratis?", answer: "Sí, puedes visualizar el XML y descargar un PDF borrador con marca ligera gratis. Para PDFs limpios o lotes ZIP masivos usas créditos únicos." },
@@ -286,7 +286,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Nordiska ekonomiteam", badge: "SE + NO + DK + FI", scenario: "Hanterar samtidigt svenska Peppol, norska EHF, danska OIOUBL och finska Finvoice.", outcome: "Ett enda lokalt verktyg klarar alla fyra nordiska format." },
     ],
     h2Pricing: "Enkla engångskrediter — Inga månadsabonnemang",
-    pricingSub: "Varje besökare får 2 gratis testkrediter. Engångspaket ($9 / $24 / $59) löper aldrig ut.",
+    pricingSub: "Förhandsgranska och ladda ner utkast gratis. Engångspaket ($19 / $39 / $79) för rena exporter löper aldrig ut.",
     h2Faq: "Vanliga frågor om Peppol XML-fakturor i Sverige",
     faqs: [
       { question: "Hur öppnar jag en Peppol XML-faktura utan att installera program?", answer: "Släpp bara XML-filen i rutan ovan. DocCraftly visar fakturan direkt som en tydlig A4-sida lokalt i din webbläsare." },
@@ -384,7 +384,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Konsulter & Byråer", badge: "Kundkopia", scenario: "Vill bifoga en snygg PDF-kopia utöver e-fakturan.", outcome: "Ren A4-PDF direkt i webbläsaren utan månadskostnad." },
     ],
     h2Pricing: "Transparenta engångskrediter utan prenumeration",
-    pricingSub: "2 gratis krediter ingår för test. Engångspaket ($9 / $24 / $59) har obegränsad giltighetstid.",
+    pricingSub: "Förhandsgranska XML och utkast gratis. Engångspaket ($19 / $39 / $79) har obegränsad giltighetstid.",
     h2Faq: "Vanliga frågor — XML-faktura till PDF",
     faqs: [
       { question: "Hur gör jag om en XML-faktura till PDF utan programvara?", answer: "Släpp filen på sidan och klicka på 'Gratis utkast-PDF' eller 'Ren A4-PDF' — allt sker i webbläsaren." },
@@ -484,7 +484,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Nordiske økonomiavdelinger", badge: "NO + SE + DK + FI", scenario: "Mottar fakturaer på tvers av Norden og Europa.", outcome: "Ett sikkert lokalverktøy dekker EHF, Peppol, OIOUBL, Finvoice og XRechnung." },
     ],
     h2Pricing: "Enkle engangspakker — Ingen månedlige abonnementer",
-    pricingSub: "Alle nye brukere får 2 gratis testkreditter. Engangskreditter ($9 / $24 / $59) utløper aldri.",
+    pricingSub: "Gratis forhåndsvisning og utkast-PDF. Engangspakker ($19 / $39 / $79) for rene eksporter utløper aldri.",
     h2Faq: "Ofte stilte spørsmål om EHF 3.0-fakturaer",
     faqs: [
       { question: "Hvordan åpner jeg en EHF XML-faktura gratis?", answer: "Slipp XML-filen i boksen øverst på siden. DocCraftly viser fakturaen som et ryddig A4-dokument direkte i nettleseren." },
@@ -582,7 +582,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Småbedrifter", badge: "Utskrift & arkiv", scenario: "Ønsker ryddige PDF-kopier uten å kjøpe dyre tilleggsmoduler.", outcome: "Engangskreditter uten binding." },
     ],
     h2Pricing: "Engangskreditter uten bindingstid",
-    pricingSub: "2 gratis testkreditter til nye brukere. Kreditter ($9 / $24 / $59) utløper aldri.",
+    pricingSub: "Gratis forhåndsvisning og vannmerket utkast. Engangskreditter ($19 / $39 / $79) utløper aldri.",
     h2Faq: "Ofte stilte spørsmål — EHF til PDF",
     faqs: [
       { question: "Kan jeg konvertere EHF 3.0 til PDF gratis?", answer: "Ja, gratis utkast-PDF er tilgjengelig uten konto. Rene PDF-er uten vannmerke og batch-ZIP bruker engangskreditter." },
@@ -682,7 +682,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Nordiske virksomheder", badge: "DK + SE + NO + FI", scenario: "Håndterer både danske OIOUBL, norske EHF, svenske Peppol og tyske XRechnung.", outcome: "Ét lokalt værktøj dækker hele Nordeuropa." },
     ],
     h2Pricing: "Enkle engangskreditter — Intet abonnement",
-    pricingSub: "Hver ny bruger får 2 gratis testkreditter. Engangspakker ($9 / $24 / $59) udløber aldrig.",
+    pricingSub: "Gratis forhåndsvisning og udkast-PDF. Engangspakker ($19 / $39 / $79) udløber aldrig.",
     h2Faq: "Ofte stillede spørgsmål om OIOUBL-fakturaer",
     faqs: [
       { question: "Hvordan åbner jeg en dansk OIOUBL XML-faktura?", answer: "Træk bare XML-filen ind på siden — den vises straks som en overskuelig A4-faktura direkte i din browser." },
@@ -780,7 +780,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Mindre virksomheder", badge: "Nem arkivering", scenario: "Vil printe eller gemme pæne PDF-kopier uden dyrt softwareabonnement.", outcome: "Engangskreditter der aldrig udløber." },
     ],
     h2Pricing: "Gennemsigtige engangskreditter",
-    pricingSub: "2 gratis kreditter til afprøvning. Engangspakker ($9 / $24 / $59) uden udløbsdato.",
+    pricingSub: "Gratis lokal visning og udkast. Engangspakker ($19 / $39 / $79) uden udløbsdato.",
     h2Faq: "Ofte stillede spørgsmål — OIOUBL til PDF",
     faqs: [
       { question: "Kan jeg konvertere en OIOUBL-fil til PDF gratis?", answer: "Ja, gratis kladde-PDF kræver ingen bruger. Rene PDF'er og batch-ZIP bruger engangskreditter." },
@@ -880,7 +880,7 @@ export const EU_NORDIC_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Pohjoismaiset taloustiimit", badge: "FI + SE + NO + DK", scenario: "Käsittelevät rinnakkain Finvoicea, ruotsalaista Peppolia, norjalaista EHF:ää ja tanskalaista OIOUBL:ää.", outcome: "Yksi turvallinen selainpohjainen työkalu kattaa koko Pohjoismaat." },
     ],
     h2Pricing: "Selkeät kertamaksupaketit — Ei kuukausitilausta",
-    pricingSub: "Jokainen uusi kävijä saa 2 ilmaista kokeilukrediittiä. Kertapaketit ($9 / $24 / $59) eivät koskaan vanhene.",
+    pricingSub: "Ilmainen esikatselu ja vesileimattu luonnos. Kertapaketit ($19 / $39 / $79) puhtaisiin vienteihin eivät koskaan vanhene.",
     h2Faq: "Usein kysytyt kysymykset — Finvoice 3.0 XML",
     faqs: [
       { question: "Miten avaan Finvoice .xml -laskun ilman erillistä ohjelmaa?", answer: "Pudota Finvoice-tiedosto yllä olevaan ruutuun — lasku aukeaa välittömästi luettavana A4-näkymänä selaimessa." },

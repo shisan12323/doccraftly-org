@@ -1,72 +1,12 @@
 import { getCfEnv, getD1, getFallbackStore } from "@/lib/d1";
 import { getUserCredits } from "@/lib/auth";
+import { CREDIT_PACKS, getCreditPack, type CreditPack } from "@/lib/credit-packs";
 import {
   createAnywayCheckoutSessionOfficial,
   parseAnywayProductMap,
 } from "@/lib/anyway-protocol";
 
-export interface CreditPack {
-  id: "starter" | "business" | "accounting";
-  name: string;
-  priceUsd: number;
-  amountCents: number;
-  credits: number;
-  badge: string;
-  description: string;
-  features: string[];
-}
-
-export const CREDIT_PACKS: CreditPack[] = [
-  {
-    id: "starter",
-    name: "Starter Pack",
-    priceUsd: 9,
-    amountCents: 900,
-    credits: 30,
-    badge: "Freelancers & Solo",
-    description: "One-time purchase, never expires. Ideal for monthly client invoicing.",
-    features: [
-      "30 clean unwatermarked PDF/A-3 + XML exports",
-      "ZUGFeRD 2.3, XRechnung 3.0 & Factur-X CII XML",
-      "Scannable EPC GiroCode SEPA QR embedded",
-      "R2 cloud archive for 30 saved compliance documents",
-    ],
-  },
-  {
-    id: "business",
-    name: "Business Pack",
-    priceUsd: 24,
-    amountCents: 2400,
-    credits: 100,
-    badge: "Most Popular",
-    description: "Built for growing agencies, exporters, and cross-border B2B teams.",
-    features: [
-      "100 clean unwatermarked PDF/A-3 + XML exports",
-      "Batch ZIP archive export (PDF + EN 16931 XML)",
-      "Japan Qualified Invoice & Export Packing Lists",
-      "Priority R2 cloud archive & document re-downloads",
-    ],
-  },
-  {
-    id: "accounting",
-    name: "Accounting Pack",
-    priceUsd: 59,
-    amountCents: 5900,
-    credits: 300,
-    badge: "Best Value",
-    description: "High-volume pack for bookkeepers, tax desks, and multi-entity ops.",
-    features: [
-      "300 clean unwatermarked PDF/A-3 + XML exports",
-      "Lowest per-document cost ($0.19 / clean export)",
-      "Full 28-template suite across EU, Japan & Global",
-      "Permanent credit balance with zero recurring fees",
-    ],
-  },
-];
-
-export function getCreditPack(packId: string): CreditPack | null {
-  return CREDIT_PACKS.find((p) => p.id === packId) || null;
-}
+export { CREDIT_PACKS, getCreditPack, type CreditPack };
 
 export async function deductUserCredits(params: {
   userId: string;
@@ -154,11 +94,62 @@ export async function grantOrderCredits(params: {
   return { granted: true, alreadyPaid: false };
 }
 
+export function sanitizeReturnPath(raw?: string | null): string {
+  if (!raw || typeof raw !== "string") return "/pricing";
+  const cleaned = raw.split("?")[0].trim();
+  if (/^\/[a-zA-Z0-9/_-]{0,160}$/.test(cleaned) && !cleaned.startsWith("//")) {
+    return cleaned;
+  }
+  return "/pricing";
+}
+
+export async function getOrderStatusForUser(orderId: string, userId: string): Promise<{
+  found: boolean;
+  status: string;
+  paid: boolean;
+  amountCents: number;
+  packId: string;
+  credits: number;
+}> {
+  const db = await getD1();
+  if (db) {
+    const row = await db
+      .prepare("SELECT id, user_id, pack_id, credits, amount_cents, status FROM orders WHERE id = ?")
+      .bind(orderId)
+      .first<{ id: string; user_id: string; pack_id: string; credits: number; amount_cents: number; status: string }>();
+    if (!row || row.user_id !== userId) {
+      return { found: false, status: "not_found", paid: false, amountCents: 0, packId: "", credits: 0 };
+    }
+    return {
+      found: true,
+      status: row.status,
+      paid: row.status === "paid",
+      amountCents: Number(row.amount_cents || 0),
+      packId: row.pack_id,
+      credits: Number(row.credits || 0),
+    };
+  }
+  const order = getFallbackStore().orders.get(orderId);
+  if (!order || order.user_id !== userId) {
+    return { found: false, status: "not_found", paid: false, amountCents: 0, packId: "", credits: 0 };
+  }
+  return {
+    found: true,
+    status: order.status,
+    paid: order.status === "paid",
+    amountCents: order.amount_cents,
+    packId: order.pack_id,
+    credits: order.credits,
+  };
+}
+
 export async function createAnywayCheckout(params: {
   userId: string;
   userEmail: string;
   pack: CreditPack;
   origin: string;
+  returnTo?: string;
+  attribution?: Record<string, string>;
 }): Promise<{ orderId: string; checkoutUrl: string | null; configured: boolean; message?: string }> {
   const env = await getCfEnv();
   const orderId = `ord_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -218,6 +209,13 @@ export async function createAnywayCheckout(params: {
   }
 
   try {
+    const safeReturn = sanitizeReturnPath(params.returnTo);
+    const attrMeta: Record<string, string> = {};
+    if (params.attribution) {
+      for (const k of ["gclid", "gbraid", "wbraid", "utm_source", "utm_medium", "utm_campaign", "utm_term"]) {
+        if (params.attribution[k]) attrMeta[k] = String(params.attribution[k]).slice(0, 120);
+      }
+    }
     const session = await createAnywayCheckoutSessionOfficial({
       apiKey,
       merchantApiBaseUrl: baseUrl,
@@ -226,14 +224,15 @@ export async function createAnywayCheckout(params: {
       currency: "USD",
       merchantReference: orderId,
       customerEmail: params.userEmail,
-      successUrl: `${params.origin}/pricing?status=success&order=${orderId}`,
-      cancelUrl: `${params.origin}/pricing?status=cancelled`,
+      successUrl: `${params.origin}${safeReturn}?checkout=success&order=${orderId}`,
+      cancelUrl: `${params.origin}${safeReturn}?checkout=cancelled`,
       metadata: {
         siteKey,
         orderId,
         userId: params.userId,
         packId: params.pack.id,
         credits: String(params.pack.credits),
+        ...attrMeta,
       },
     });
 

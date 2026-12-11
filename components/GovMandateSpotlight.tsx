@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CheckCircle2, Copy, Download, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, Copy, Download, Lock, ShieldCheck } from "lucide-react";
+import { PaywallModal } from "@/components/PaywallModal";
 import type { DocumentPayload } from "@/lib/einvoice-xml";
 import { computeTotals, generatePintAeUblXml, generatePintSgUblXml } from "@/lib/einvoice-xml";
 import { renderSwissQrBillSvg, renderZatcaQrSvg } from "@/lib/girocode";
 import { buildCompliancePdf } from "@/lib/pdf-builder";
+import { loadDraftState, saveDraftState, trackFunnelEvent } from "@/lib/tracking";
 
 interface Props {
   slug: string;
@@ -28,6 +30,11 @@ function downloadBlob(data: BlobPart, filename: string, mime: string) {
 export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
   const totals = useMemo(() => computeTotals(payload), [payload]);
   const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [paywallLabel, setPaywallLabel] = useState("Clean Compliance Export");
+  const [paywallFallback, setPaywallFallback] = useState<(() => void) | undefined>(undefined);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Swiss QR-Bill state
   const [chIban, setChIban] = useState(payload.iban || "CH93 0076 2011 6238 5295 7");
@@ -49,7 +56,6 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
   const [usTin, setUsTin] = useState((payload.sellerVatId || "84-2910456").replace(/^EIN\s*/i, "").replace(/\s*\(.*\)$/, ""));
   const [usAnnualTotal, setUsAnnualTotal] = useState(String(totals.grossTotal.toFixed(2)));
   const [usTaxWithheld, setUsTaxWithheld] = useState("0.00");
-  const [usBusy, setUsBusy] = useState(false);
 
   // UAE PINT AE state
   const [aeSellerTrn, setAeSellerTrn] = useState("100482910300003");
@@ -62,6 +68,146 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
   const [sgBuyerUen, setSgBuyerUen] = useState("201898765M");
   const [sgNet, setSgNet] = useState(String(totals.netTotal.toFixed(2)));
   const [sgGstRate, setSgGstRate] = useState<"9" | "0">("9");
+
+  const draftKey = `dc_spot_${slug}`;
+  const hydrated = useRef(false);
+
+  useEffect(() => {
+    const saved = loadDraftState<Record<string, string>>(draftKey);
+    if (saved) {
+      if (saved.chIban) setChIban(saved.chIban);
+      if (saved.chCreditor) setChCreditor(saved.chCreditor);
+      if (saved.chAmount) setChAmount(saved.chAmount);
+      if (saved.chCurrency === "CHF" || saved.chCurrency === "EUR") setChCurrency(saved.chCurrency);
+      if (saved.chMsg) setChMsg(saved.chMsg);
+      if (saved.saSeller) setSaSeller(saved.saSeller);
+      if (saved.saVat) setSaVat(saved.saVat);
+      if (saved.saTotal) setSaTotal(saved.saTotal);
+      if (saved.saVatAmt) setSaVatAmt(saved.saVatAmt);
+      if (saved.usPayerName) setUsPayerName(saved.usPayerName);
+      if (saved.usPayerTin) setUsPayerTin(saved.usPayerTin);
+      if (saved.usRecipientName) setUsRecipientName(saved.usRecipientName);
+      if (saved.usTin) setUsTin(saved.usTin);
+      if (saved.usAnnualTotal) setUsAnnualTotal(saved.usAnnualTotal);
+      if (saved.usTaxWithheld) setUsTaxWithheld(saved.usTaxWithheld);
+      if (saved.aeSellerTrn) setAeSellerTrn(saved.aeSellerTrn);
+      if (saved.aeBuyerTrn) setAeBuyerTrn(saved.aeBuyerTrn);
+      if (saved.aeNet) setAeNet(saved.aeNet);
+      if (saved.aeVatRate === "5" || saved.aeVatRate === "0") setAeVatRate(saved.aeVatRate);
+      if (saved.sgUen) setSgUen(saved.sgUen);
+      if (saved.sgBuyerUen) setSgBuyerUen(saved.sgBuyerUen);
+      if (saved.sgNet) setSgNet(saved.sgNet);
+      if (saved.sgGstRate === "9" || saved.sgGstRate === "0") setSgGstRate(saved.sgGstRate);
+    }
+    hydrated.current = true;
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!hydrated.current) return;
+    saveDraftState(draftKey, {
+      chIban,
+      chCreditor,
+      chAmount,
+      chCurrency,
+      chMsg,
+      saSeller,
+      saVat,
+      saTotal,
+      saVatAmt,
+      usPayerName,
+      usPayerTin,
+      usRecipientName,
+      usTin,
+      usAnnualTotal,
+      usTaxWithheld,
+      aeSellerTrn,
+      aeBuyerTrn,
+      aeNet,
+      aeVatRate,
+      sgUen,
+      sgBuyerUen,
+      sgNet,
+      sgGstRate,
+    });
+  }, [
+    draftKey,
+    chIban,
+    chCreditor,
+    chAmount,
+    chCurrency,
+    chMsg,
+    saSeller,
+    saVat,
+    saTotal,
+    saVatAmt,
+    usPayerName,
+    usPayerTin,
+    usRecipientName,
+    usTin,
+    usAnnualTotal,
+    usTaxWithheld,
+    aeSellerTrn,
+    aeBuyerTrn,
+    aeNet,
+    aeVatRate,
+    sgUen,
+    sgBuyerUen,
+    sgNet,
+    sgGstRate,
+  ]);
+
+  const deductSpotlightCredit = async (
+    reason: string,
+    deliverableLabel: string,
+    fallback?: () => void
+  ): Promise<boolean> => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const doDeduct = () =>
+        fetch("/api/credits/deduct", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ amount: 1, reason, refId: slug }),
+        });
+      let res = await doDeduct();
+      if (res.status === 401) {
+        const guestRes = await fetch("/api/auth/guest", { method: "POST", credentials: "same-origin" });
+        if (guestRes.ok) {
+          const gData = (await guestRes.json().catch(() => ({}))) as { user?: unknown };
+          if (gData.user) window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: gData.user } }));
+          res = await doDeduct();
+        }
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        balance?: number;
+        user?: unknown;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setPaywallLabel(deliverableLabel);
+        setPaywallFallback(() => fallback);
+        setPaywallOpen(true);
+        return false;
+      }
+      if (data.user) {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: data.user } }));
+      } else if (typeof data.balance === "number") {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { credits: data.balance } }));
+      }
+      setNotice(`✓ Clean export unlocked (1 credit used · Remaining balance: ${data.balance ?? 0}).`);
+      return true;
+    } catch {
+      setNotice("Network error while verifying credits. Please try again.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  let content: React.ReactNode = null;
 
   if (slug === "swiss-qr-bill-rechnung-iso-20022") {
     const isDe = locale === "de";
@@ -85,7 +231,32 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
     const chIbanClean = chIban.replace(/\s+/g, "").toUpperCase();
     const isChValid = /^(CH|LI)\d{2}[A-Z0-9]{17}$/.test(chIbanClean);
 
-    return (
+    const buildSwissPdf = async (watermarked: boolean) => {
+      const netAmt = Number(((Number(chAmount) || 0) / 1.081).toFixed(2));
+      const { pdfBytes } = await buildCompliancePdf(
+        {
+          ...payload,
+          mode: "regional-tax",
+          regionalStandard: "SWISS QR-BILL · ISO 20022",
+          taxLabel: "MWST",
+          sellerName: chCreditor,
+          iban: chIban,
+          currency: chCurrency,
+          invoiceNumber: chMsg,
+          paymentNote: chMsg,
+          items: [{ id: "ch-qr-1", description: chMsg || "Swiss QR-Rechnung Leistung", quantity: 1, unitCode: "C62", unitPrice: netAmt, taxRate: 8.1 }],
+        },
+        { watermarked }
+      );
+      downloadBlob(
+        pdfBytes.buffer as ArrayBuffer,
+        `swiss-qr-rechnung-${chMsg.replace(/[^a-zA-Z0-9_-]/g, "") || "ch"}${watermarked ? "-draft" : ""}.pdf`,
+        "application/pdf"
+      );
+      if (watermarked) trackFunnelEvent("preview_generated", { mode: "swiss-qr-draft" });
+    };
+
+    content = (
       <section
         className="dc-section"
         style={{
@@ -109,8 +280,8 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
             <p style={{ margin: "0 0 14px", fontSize: "0.9rem", color: "#e2e8f0", lineHeight: 1.6 }}>
               <span>
                 {isDe
-                  ? "Erstellt einen echt scanbaren SIX ISO 20022 SPC v0200 Swiss QR-Code lokal im Browser — kompatibel mit PostFinance, UBS, Raiffeisen und ZKB E-Banking."
-                  : "Generates a real scannable SIX ISO 20022 SPC v0200 Swiss QR-Bill directly in your browser for PostFinance, UBS, Raiffeisen, and ZKB e-banking apps."}
+                  ? "Erstellt einen echt scanbaren SIX ISO 20022 SPC v0200 Swiss QR-Code lokal im Browser — kostenlose Vorschau & Entwurf, sauberes A4 PDF / SVG ohne Wasserzeichen mit 1 Credit."
+                  : "Generates a real scannable SIX ISO 20022 SPC v0200 Swiss QR-Bill locally in your browser — free live preview & watermarked draft, or unlock clean A4 PDF & vector SVG with 1 credit."}
               </span>
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
@@ -150,37 +321,44 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
               </span>
               <button
                 type="button"
-                onClick={() => downloadBlob(svg, `swiss-qr-bill-${chMsg.replace(/[^a-zA-Z0-9_-]/g, "") || "ch"}.svg`, "image/svg+xml")}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "#dc2626", color: "#fff", border: "none", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+                disabled={busy}
+                onClick={async () => {
+                  const ok = await deductSpotlightCredit(
+                    "spotlight_swiss_qr_pdf",
+                    "Clean Unwatermarked A4 Swiss QR-Rechnung PDF",
+                    () => void buildSwissPdf(true)
+                  );
+                  if (ok) await buildSwissPdf(false);
+                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, background: "#dc2626", color: "#fff", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
               >
-                <Download size={14} aria-hidden="true" />
-                <span>{isDe ? "Swiss QR SVG herunterladen" : "Download Swiss QR SVG"}</span>
+                <Lock size={14} aria-hidden="true" />
+                <span>{isDe ? "Sauberes A4 PDF (1 Credit)" : "Clean A4 QR-Bill PDF (1 Credit)"}</span>
               </button>
               <button
                 type="button"
+                disabled={busy}
                 onClick={async () => {
-                  const netAmt = Number(((Number(chAmount) || 0) / 1.081).toFixed(2));
-                  const { pdfBytes } = await buildCompliancePdf(
-                    {
-                      ...payload,
-                      mode: "regional-tax",
-                      regionalStandard: "SWISS QR-BILL · ISO 20022",
-                      taxLabel: "MWST",
-                      sellerName: chCreditor,
-                      iban: chIban,
-                      currency: chCurrency,
-                      invoiceNumber: chMsg,
-                      paymentNote: chMsg,
-                      items: [{ id: "ch-qr-1", description: chMsg || "Swiss QR-Rechnung Leistung", quantity: 1, unitCode: "C62", unitPrice: netAmt, taxRate: 8.1 }],
-                    },
-                    { watermarked: true }
+                  const ok = await deductSpotlightCredit(
+                    "spotlight_swiss_qr_svg",
+                    "Clean SIX ISO 20022 Swiss QR Vector SVG",
+                    () => void buildSwissPdf(true)
                   );
-                  downloadBlob(pdfBytes.buffer as ArrayBuffer, `swiss-qr-rechnung-${chMsg.replace(/[^a-zA-Z0-9_-]/g, "") || "ch"}.pdf`, "application/pdf");
+                  if (ok) downloadBlob(svg, `swiss-qr-bill-${chMsg.replace(/[^a-zA-Z0-9_-]/g, "") || "ch"}.svg`, "image/svg+xml");
                 }}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "#ffffff", color: "#0f172a", border: "none", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, background: "#ffffff", color: "#0f172a", border: "none", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
               >
                 <Download size={14} aria-hidden="true" />
-                <span>{isDe ? "A4 QR-Rechnung PDF" : "Download Swiss QR-Bill PDF"}</span>
+                <span>{isDe ? "Swiss QR SVG (1 Credit)" : "Clean Swiss QR SVG (1 Credit)"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void buildSwissPdf(true)}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 8, background: "rgba(255,255,255,0.12)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}
+              >
+                <Download size={13} aria-hidden="true" />
+                <span>{isDe ? "Gratis Entwurf PDF (Wasserzeichen)" : "Free Watermarked Draft PDF"}</span>
               </button>
               <button
                 type="button"
@@ -189,12 +367,13 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1800);
                 }}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 8, background: "rgba(255,255,255,0.12)", color: "#fff", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 8, background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.18)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}
               >
                 <Copy size={13} aria-hidden="true" />
                 <span>{copied ? (isDe ? "SPC kopiert" : "SPC Payload Copied") : (isDe ? "SPC v0200 kopieren" : "Copy SPC v0200")}</span>
               </button>
             </div>
+            {notice && <div style={{ marginTop: 10, fontSize: 12.5, fontWeight: 700, color: "#86efac" }}>{notice}</div>}
           </div>
           <div style={{ background: "#ffffff", padding: 14, borderRadius: 14, textAlign: "center", boxShadow: "0 10px 28px rgba(0,0,0,0.35)" }}>
             <div dangerouslySetInnerHTML={{ __html: svg }} />
@@ -205,9 +384,7 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
         </div>
       </section>
     );
-  }
-
-  if (slug === "saudi-zatca-fatoora-einvoice-template") {
+  } else if (slug === "saudi-zatca-fatoora-einvoice-template") {
     const { tlvBase64, svg } = renderZatcaQrSvg(
       {
         sellerName: saSeller,
@@ -220,7 +397,7 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
     );
     const vatOk = /^3\d{13}3$/.test(saVat.replace(/[^0-9]/g, ""));
 
-    return (
+    content = (
       <section
         className="dc-section"
         style={{
@@ -268,11 +445,15 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
               </span>
               <button
                 type="button"
-                onClick={() => downloadBlob(svg, "zatca-fatoora-qr.svg", "image/svg+xml")}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "#10b981", color: "#022c22", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
+                disabled={busy}
+                onClick={async () => {
+                  const ok = await deductSpotlightCredit("spotlight_zatca_svg", "Clean Saudi ZATCA Fatoora TLV QR Vector SVG");
+                  if (ok) downloadBlob(svg, "zatca-fatoora-qr.svg", "image/svg+xml");
+                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, background: "#10b981", color: "#022c22", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
               >
-                <Download size={14} aria-hidden="true" />
-                <span>Download ZATCA QR SVG</span>
+                <Lock size={14} aria-hidden="true" />
+                <span>Download Clean ZATCA QR SVG (1 Credit)</span>
               </button>
               <button
                 type="button"
@@ -284,9 +465,10 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 8, background: "rgba(255,255,255,0.12)", color: "#fff", border: "1px solid rgba(255,255,255,0.22)", fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}
               >
                 <Copy size={13} aria-hidden="true" />
-                <span>{copied ? "TLV Base64 Copied" : "Copy TLV Base64"}</span>
+                <span>{copied ? "TLV Base64 Copied" : "Copy TLV Base64 (Free)"}</span>
               </button>
             </div>
+            {notice && <div style={{ marginTop: 10, fontSize: 12.5, fontWeight: 700, color: "#86efac" }}>{notice}</div>}
           </div>
           <div style={{ background: "#ffffff", padding: 14, borderRadius: 14, textAlign: "center", boxShadow: "0 10px 28px rgba(0,0,0,0.35)" }}>
             <div dangerouslySetInnerHTML={{ __html: svg }} />
@@ -297,9 +479,7 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
         </div>
       </section>
     );
-  }
-
-  if (slug === "us-contractor-1099-nec-invoice-w9") {
+  } else if (slug === "us-contractor-1099-nec-invoice-w9") {
     const tinClean = usTin.replace(/[^0-9]/g, "");
     const payerTinClean = usPayerTin.replace(/[^0-9]/g, "");
     const tinValid = tinClean.length === 9;
@@ -308,32 +488,38 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
     const withheldNum = Math.max(0, Number(usTaxWithheld) || 0);
     const needs1099 = annualNum >= 600;
 
-    const handleDownload1099Pdf = async () => {
-      setUsBusy(true);
-      try {
-        const { pdfBytes } = await buildCompliancePdf(
-          {
-            ...payload,
-            mode: "regional-tax",
-            documentType: "1099-nec",
-            regionalStandard: "IRS FORM 1099-NEC · W-9",
-            sellerName: usRecipientName,
-            sellerVatId: `EIN ${usTin}`,
-            buyerName: usPayerName,
-            buyerVatId: `EIN ${usPayerTin}`,
-            currency: "USD",
-            items: [{ id: "nec-1", description: "Box 1 Nonemployee Compensation (Independent Contractor Services)", quantity: 1, unitCode: "C62", unitPrice: annualNum, taxRate: 0 }],
-            deductions: withheldNum > 0 ? [{ id: "fed-wh", label: "Box 4 Federal Income Tax Withheld", amount: withheldNum }] : [],
-          },
-          { watermarked: false }
-        );
-        downloadBlob(pdfBytes.buffer as ArrayBuffer, `irs-1099-nec-summary-${tinClean.slice(-4) || "2026"}.pdf`, "application/pdf");
-      } finally {
-        setUsBusy(false);
-      }
+    const build1099Pdf = async (watermarked: boolean) => {
+      const { pdfBytes } = await buildCompliancePdf(
+        {
+          ...payload,
+          mode: "regional-tax",
+          documentType: "1099-nec",
+          regionalStandard: "IRS FORM 1099-NEC · W-9",
+          sellerName: usRecipientName,
+          sellerVatId: `EIN ${usTin}`,
+          buyerName: usPayerName,
+          buyerVatId: `EIN ${usPayerTin}`,
+          currency: "USD",
+          items: [{ id: "nec-1", description: "Box 1 Nonemployee Compensation (Independent Contractor Services)", quantity: 1, unitCode: "C62", unitPrice: annualNum, taxRate: 0 }],
+          deductions: withheldNum > 0 ? [{ id: "fed-wh", label: "Box 4 Federal Income Tax Withheld", amount: withheldNum }] : [],
+        },
+        { watermarked }
+      );
+      downloadBlob(
+        pdfBytes.buffer as ArrayBuffer,
+        `irs-1099-nec-summary-${tinClean.slice(-4) || "2026"}${watermarked ? "-draft" : ""}.pdf`,
+        "application/pdf"
+      );
+      if (watermarked) trackFunnelEvent("preview_generated", { mode: "us-1099-draft" });
     };
 
-    const handleDownload1099Csv = () => {
+    const handleDownload1099Csv = async () => {
+      const ok = await deductSpotlightCredit(
+        "spotlight_us_1099_csv",
+        "IRS Form 1099-NEC Filing CSV",
+        () => void build1099Pdf(true)
+      );
+      if (!ok) return;
       const csv = [
         "TaxYear,FormType,PayerName,PayerTIN,RecipientName,RecipientTIN,Box1_NonemployeeCompensation_USD,Box4_FederalTaxWithheld_USD,IRS_1099_FilingRequired",
         `2026,1099-NEC,"${usPayerName.replace(/"/g, '""')}","${usPayerTin}","${usRecipientName.replace(/"/g, '""')}","${usTin}",${annualNum.toFixed(2)},${withheldNum.toFixed(2)},${needs1099 ? "YES" : "NO"}`,
@@ -341,7 +527,7 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
       downloadBlob("\uFEFF" + csv, `irs-1099-nec-2026-${tinClean.slice(-4) || "summary"}.csv`, "text/csv;charset=utf-8");
     };
 
-    return (
+    content = (
       <section
         className="dc-section"
         style={{
@@ -399,28 +585,44 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <button
               type="button"
-              disabled={usBusy}
-              onClick={() => void handleDownload1099Pdf()}
+              disabled={busy}
+              onClick={async () => {
+                const ok = await deductSpotlightCredit(
+                  "spotlight_us_1099_pdf",
+                  "Clean IRS Form 1099-NEC Statement PDF",
+                  () => void build1099Pdf(true)
+                );
+                if (ok) await build1099Pdf(false);
+              }}
               style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, background: "#3b82f6", color: "#fff", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
             >
-              <Download size={14} aria-hidden="true" />
-              <span>{usBusy ? "Building PDF..." : "Download 1099-NEC Statement PDF"}</span>
+              <Lock size={14} aria-hidden="true" />
+              <span>{busy ? "Verifying..." : "Clean 1099-NEC PDF (1 Credit)"}</span>
             </button>
             <button
               type="button"
-              onClick={handleDownload1099Csv}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+              disabled={busy}
+              onClick={() => void handleDownload1099Csv()}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 8, background: "#ffffff", color: "#0f172a", border: "none", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
             >
               <Download size={14} aria-hidden="true" />
-              <span>Download IRS 1099 CSV</span>
+              <span>IRS 1099 CSV (1 Credit)</span>
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void build1099Pdf(true)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 12px", borderRadius: 8, background: "rgba(255,255,255,0.14)", color: "#fff", border: "1px solid rgba(255,255,255,0.28)", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}
+            >
+              <Download size={13} aria-hidden="true" />
+              <span>Free Watermarked Draft PDF</span>
             </button>
           </div>
         </div>
+        {notice && <div style={{ marginTop: 10, fontSize: 12.5, fontWeight: 700, color: "#86efac" }}>{notice}</div>}
       </section>
     );
-  }
-
-  if (slug === "uae-pint-ae-peppol-einvoice-template") {
+  } else if (slug === "uae-pint-ae-peppol-einvoice-template") {
     const cleanSellerTrn = aeSellerTrn.replace(/[^0-9]/g, "");
     const cleanBuyerTrn = aeBuyerTrn.replace(/[^0-9]/g, "");
     const trnValid = /^100\d{12}$/.test(cleanSellerTrn);
@@ -446,7 +648,7 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
       items: [{ description: payload.items[0]?.description || "Cloud Security Architecture & PINT AE Readiness Audit", quantity: 1, unitCode: "C62", unitPrice: netNum }],
     });
 
-    return (
+    content = (
       <section
         className="dc-section"
         style={{
@@ -497,18 +699,21 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
           </div>
           <button
             type="button"
-            onClick={() => downloadBlob(pintAeXml, `uae-pint-ae-${cleanSellerTrn.slice(-6) || "2027"}.xml`, "application/xml;charset=utf-8")}
+            disabled={busy}
+            onClick={async () => {
+              const ok = await deductSpotlightCredit("spotlight_uae_pint_xml", "Clean UAE FTA PINT AE Peppol UBL 2.1 XML");
+              if (ok) downloadBlob(pintAeXml, `uae-pint-ae-${cleanSellerTrn.slice(-6) || "2027"}.xml`, "application/xml;charset=utf-8");
+            }}
             style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 15px", borderRadius: 8, background: "#f59e0b", color: "#1c1917", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
           >
-            <Download size={14} aria-hidden="true" />
-            <span>Download PINT AE UBL 2.1 XML</span>
+            <Lock size={14} aria-hidden="true" />
+            <span>Download PINT AE UBL 2.1 XML (1 Credit)</span>
           </button>
         </div>
+        {notice && <div style={{ marginTop: 10, fontSize: 12.5, fontWeight: 700, color: "#86efac" }}>{notice}</div>}
       </section>
     );
-  }
-
-  if (slug === "singapore-invoicenow-iras-gst-template") {
+  } else if (slug === "singapore-invoicenow-iras-gst-template") {
     const cleanUen = sgUen.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
     const cleanBuyerUen = sgBuyerUen.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
     const uenValid = /^[0-9A-Z]{9,10}$/.test(cleanUen);
@@ -533,7 +738,7 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
       items: [{ description: payload.items[0]?.description || "Enterprise Data Platform Maintenance & InvoiceNow Integration", quantity: 1, unitCode: "C62", unitPrice: netNum }],
     });
 
-    return (
+    content = (
       <section
         className="dc-section"
         style={{
@@ -584,16 +789,33 @@ export function GovMandateSpotlight({ slug, payload, locale = "en" }: Props) {
           </div>
           <button
             type="button"
-            onClick={() => downloadBlob(pintSgXml, `sg-invoicenow-pint-${cleanUen || "2026"}.xml`, "application/xml;charset=utf-8")}
+            disabled={busy}
+            onClick={async () => {
+              const ok = await deductSpotlightCredit("spotlight_sg_pint_xml", "Clean Singapore InvoiceNow PINT SG UBL 2.1 XML");
+              if (ok) downloadBlob(pintSgXml, `sg-invoicenow-pint-${cleanUen || "2026"}.xml`, "application/xml;charset=utf-8");
+            }}
             style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 15px", borderRadius: 8, background: "#f43f5e", color: "#fff", border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
           >
-            <Download size={14} aria-hidden="true" />
-            <span>Download PINT SG UBL 2.1 XML</span>
+            <Lock size={14} aria-hidden="true" />
+            <span>Download PINT SG UBL 2.1 XML (1 Credit)</span>
           </button>
         </div>
+        {notice && <div style={{ marginTop: 10, fontSize: 12.5, fontWeight: 700, color: "#86efac" }}>{notice}</div>}
       </section>
     );
   }
 
-  return null;
+  if (!content) return null;
+
+  return (
+    <>
+      {content}
+      <PaywallModal
+        open={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        deliverableLabel={paywallLabel}
+        onFallbackDraft={paywallFallback}
+      />
+    </>
+  );
 }

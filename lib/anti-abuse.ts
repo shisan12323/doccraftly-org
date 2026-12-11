@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { getD1 } from "@/lib/d1";
 
 export const TRIAL_DEVICE_COOKIE = "dc_dev";
-export const FREE_TRIAL_CREDITS = 2;
+export const FREE_TRIAL_CREDITS = 0;
 const DEVICE_COOKIE_TTL = 60 * 60 * 24 * 365; // 1 year
 const SITE_SALT = "doccraftly-anti-abuse-v1";
 

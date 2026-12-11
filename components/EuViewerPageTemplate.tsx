@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, Check, CheckCircle2, ShieldCheck } from "lucide-react";
 import { EuInvoiceViewerWorkbench } from "@/components/EuInvoiceViewerWorkbench";
 import { GovMandateSpotlight } from "@/components/GovMandateSpotlight";
+import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credits";
 import { getDocTemplateBySlug, getMergedPayloadForTemplate } from "@/lib/doc-templates";
 import { EU_VIEWER_PAGES, type EuViewerPageSpec, type ViewerLocale } from "@/lib/eu-viewer-pages";
@@ -701,6 +702,8 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
         pageSlug={page.id}
         labels={page.uiLabels}
       />
+
+      <SaasConversionShowcase />
 
       {/* 6 Distinctly Ordered & Styled Core H2 Sections */}
       {orderedBody}

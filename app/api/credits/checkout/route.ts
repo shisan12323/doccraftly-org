@@ -22,7 +22,11 @@ export async function POST(request: Request) {
       await setSessionCookie(token);
     }
 
-    const body = (await request.json()) as { packId?: string };
+    const body = (await request.json()) as {
+      packId?: string;
+      returnTo?: string;
+      attribution?: Record<string, string>;
+    };
     const pack = getCreditPack(body.packId || "");
     if (!pack) {
       return NextResponse.json({ error: "Unknown credit pack." }, { status: 400 });
@@ -34,6 +38,8 @@ export async function POST(request: Request) {
       userEmail: user.email,
       pack,
       origin: url.origin,
+      returnTo: body.returnTo,
+      attribution: body.attribution,
     });
 
     if (!result.checkoutUrl) {

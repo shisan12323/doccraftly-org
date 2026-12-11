@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, CheckCircle2 } from "lucide-react";
 import { DocumentWorkbench } from "@/components/DocumentWorkbench";
+import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credits";
 import { DEFAULT_DOCUMENT_PAYLOAD, DOC_TEMPLATES } from "@/lib/doc-templates";
 import { LOCALE_MAP, NON_DEFAULT_LOCALES } from "@/lib/i18n";
@@ -59,7 +60,7 @@ const HOME_FAQS = [
   },
   {
     q: "Do I need a recurring subscription to export clean unwatermarked e-invoices?",
-    a: "No. DocCraftly uses permanent one-time credit packs starting at $9 for 30 clean exports, plus 2 free trial credits when you start an account or instant guest session.",
+    a: "No. Build, validate, and download watermarked drafts 100% free. Unlock clean unwatermarked PDF/A-3 + XML + ZIP exports with permanent one-time credit packs starting at $19 (7-day money-back guarantee).",
   },
 ];
 
@@ -111,6 +112,8 @@ export default function HomePage() {
       </div>
 
       <div className="dc-container">
+        <SaasConversionShowcase />
+
         {/* H2 #1: Curated Flagship Compliance Templates (Scalable Hub-and-Spoke) */}
         <section className="dc-section" id="templates">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap", marginBottom: 22 }}>
@@ -255,7 +258,7 @@ export default function HomePage() {
               <span className="dc-eyebrow-label">Pricing</span>
               <h2 className="dc-section-heading" style={{ marginBottom: 6 }}>Permanent One-Time Credit Packs</h2>
               <p style={{ margin: 0, color: "var(--dc-ink-muted)" }}>
-                No monthly SaaS lock-in. Export watermarked previews free or unlock clean PDF/A-3 + XML from $9.
+                No monthly SaaS lock-in. Export watermarked previews free or unlock clean PDF/A-3 + XML from $19.
               </p>
             </div>
             <Link href="/pricing" className="dc-btn dc-btn-primary">

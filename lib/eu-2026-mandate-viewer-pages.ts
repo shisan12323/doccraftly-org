@@ -101,7 +101,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "KMO Finance & Aankoopteams", badge: "BE0 BTW Check", scenario: "Controleren of leveranciers een geldig BE0-nummer en correcte btw-berekening aanleveren.", outcome: "Automatische Mod-97 en BR-CO-15 auditscore vóór betaling." },
     ],
     h2Pricing: "Eenmalige credits zonder abonnement — Blijvend geldig",
-    pricingSub: "Elke bezoeker krijgt 2 gratis proefcredits. Eenmalige pakketten ($9 / $24 / $59) verlopen nooit.",
+    pricingSub: "Gratis preview en proef-PDF. Eenmalige pakketten ($19 / $39 / $79) voor schone export verlopen nooit.",
     h2Faq: "Veelgestelde vragen over Peppol e-facturatie België 2026",
     faqs: [
       { question: "Is Peppol e-facturatie verplicht in België vanaf 2026?", answer: "Ja. Sinds 1 januari 2026 moeten alle Belgische btw-plichtige ondernemingen gestructureerde elektronische facturen (Peppol BIS 3.0 / EN 16931) uitwisselen voor binnenlandse B2B-transacties." },
@@ -214,7 +214,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Directions Financières Benelux", badge: "Multi-formats", scenario: "Traitent à la fois Peppol belge, Factur-X français et XRechnung allemand.", outcome: "Un seul outil local RGPD couvrant toute l'Europe." },
     ],
     h2Pricing: "Packs de crédits uniques sans abonnement",
-    pricingSub: "2 crédits d'essai offerts à chaque visiteur. Les packs ($9 / $24 / $59) n'expirent jamais.",
+    pricingSub: "Aperçu et brouillon PDF gratuits. Packs uniques ($19 / $39 / $79) sans abonnement et valables à vie.",
     h2Faq: "Questions fréquentes — Facturation Peppol Belgique 2026",
     faqs: [
       { question: "La facturation Peppol est-elle obligatoire en Belgique en 2026 ?", answer: "Oui. Depuis le 1er janvier 2026, toutes les entreprises assujetties à la TVA établies en Belgique doivent émettre et recevoir leurs factures B2B domestiques au format structuré Peppol BIS 3.0." },
@@ -327,7 +327,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Programiści ERP / Integratorzy", badge: "Testy FA(3)", scenario: "Testują wygenerowane pliki XML FA(3) pod kątem czytelności i spójności kwot.", outcome: "Natychmiastowy podgląd A4 i raport rozbieżności lokalnie." },
     ],
     h2Pricing: "Jednorazowe kredyty bez abonamentu",
-    pricingSub: "Każdy nowy użytkownik otrzymuje 2 darmowe kredyty testowe. Pakiety ($9 / $24 / $59) nigdy nie wygasają.",
+    pricingSub: "Darmowy podgląd XML i próbny PDF. Jednorazowe pakiety ($19 / $39 / $79) bez abonamentu nigdy nie wygasają.",
     h2Faq: "Najczęstsze pytania — Walidator KSeF FA(3)",
     faqs: [
       { question: "Czy walidator KSeF FA(3) jest darmowy?", answer: "Tak. Walidacja składni, sprawdzanie NIP, IBAN, kwot VAT oraz podgląd A4 pojedynczych plików XML są w pełni darmowe i nie wymagają logowania." },
@@ -440,7 +440,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Echipe Financiar-Aprovizionare", badge: "Control IBAN", scenario: "Verifică IBAN-ul și totalul facturii înainte de a introduce plata în internet banking.", outcome: "Audit automat Mod-97 și detectare erori de calcul." },
     ],
     h2Pricing: "Credite unice fără abonament lunar",
-    pricingSub: "Primești 2 credite de test gratuite. Pachetele unice ($9 / $24 / $59) nu expiră niciodată.",
+    pricingSub: "Previzualizare și PDF cu filigran gratuit. Pachetele unice ($19 / $39 / $79) nu expiră niciodată.",
     h2Faq: "Întrebări frecvente — RO e-Factura XML",
     faqs: [
       { question: "Cum deschid un fișier XML descărcat din SPV ANAF (RO e-Factura)?", answer: "Dezarhivează fișierul din SPV și trage fișierul .xml al facturii (nu cel cu 'semnatura_') în fereastra DocCraftly. Factura A4 apare instantaneu." },
@@ -553,7 +553,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Međunarodne Tvrtke u Regiji", badge: "Više EU Normi", scenario: "Primaju hrvatske e-račune, njemački XRechnung i talijansku FatturaPA.", outcome: "Jedan siguran lokalni preglednik za cijelu EU." },
     ],
     h2Pricing: "Jednokratni krediti bez mjesečne pretplate",
-    pricingSub: "Svaki novi posjetitelj dobiva 2 besplatna probna kredita. Paketi ($9 / $24 / $59) nikada ne istječu.",
+    pricingSub: "Besplatan pregled i probni PDF. Jednokratni paketi ($19 / $39 / $79) za čisti izvoz nikada ne istječu.",
     h2Faq: "Česta pitanja — e-Račun XML i Fiskalizacija 2.0",
     faqs: [
       { question: "Od kada je B2B e-Račun obvezan u Hrvatskoj?", answer: "Fiskalizacija 2.0 uvodi obveznu razmjenu strukturiranih B2B e-računa (EN 16931 / UBL 2.1) za obveznike PDV-a od 1. siječnja 2026. godine." },
@@ -667,7 +667,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Bureaux d'Études & Prestataires IT", badge: "Factur-X", scenario: "Vérifient que leur PDF contient bien le XML factur-x.xml exigé.", outcome: "Confirmation immédiate de l'intégration XML et des montants." },
     ],
     h2Pricing: "Crédits uniques sans abonnement",
-    pricingSub: "2 crédits d'essai offerts. Packs uniques ($9 / $24 / $59) valables à vie.",
+    pricingSub: "Aperçu et brouillon PDF gratuits. Packs uniques ($19 / $39 / $79) valables à vie.",
     h2Faq: "Questions fréquentes — Chorus Pro & Factur-X",
     faqs: [
       { question: "Comment vérifier qu'un PDF contient bien un XML Factur-X pour Chorus Pro ?", answer: "Déposez votre PDF dans DocCraftly : s'il contient un flux factur-x.xml (même compressé), notre moteur l'extrait et l'affiche immédiatement." },
@@ -778,7 +778,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Selbständige & Agenturen", badge: "Ohne Abo", scenario: "Brauchen gelegentlich saubere PDF-Belege ohne teures Monatsabo.", outcome: "Kostenlose Einzelansicht plus günstige Einmal-Credits." },
     ],
     h2Pricing: "Einmalige Credits ohne Abo — Unbegrenzt gültig",
-    pricingSub: "2 kostenlose Test-Credits für jeden Besucher. Pakete ($9 / $24 / $59) verfallen nie.",
+    pricingSub: "Kostenlose Vorschau & Entwurf-PDF. Einmal-Pakete ($19 / $39 / $79) ohne Abo verfallen nie.",
     h2Faq: "Häufige Fragen — Schweizer QR-Rechnung & XML",
     faqs: [
       { question: "Ist die Nutzung mit dem Schweizer Datenschutzgesetz (nDSG) vereinbar?", answer: "Ja, 100 % der Verarbeitung findet lokal in Ihrem Browser statt — 0 Bytes werden an externe Server übertragen." },
@@ -889,7 +889,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Pymes en transición VeriFactu", badge: "2027–2028", scenario: "Revisan facturas electrónicas recibidas de grandes clientes y proveedores UE.", outcome: "Visor unificado gratuito sin instalar software." },
     ],
     h2Pricing: "Créditos únicos sin suscripción",
-    pricingSub: "2 créditos gratis al entrar. Paquetes ($9 / $24 / $59) sin fecha de caducidad.",
+    pricingSub: "Vista previa y borrador PDF gratis. Paquetes únicos ($19 / $39 / $79) sin caducidad.",
     h2Faq: "Preguntas frecuentes — AEAT SII y VeriFactu XML",
     faqs: [
       { question: "¿Cuándo entra en vigor VeriFactu y la factura B2B en España?", answer: "La Ley Crea y Crece y el despliegue de VeriFactu convergen en el calendario 2027–2028 (grandes empresas >8M € en octubre de 2027 y resto de pymes en octubre de 2028)." },
@@ -1000,7 +1000,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Εξαγωγικές & Διασυνοριακές Εταιρείες", badge: "myDATA + Peppol", scenario: "Διαχειρίζονται ταυτόχρονα ελληνικά myDATA XML και ευρωπαϊκά Peppol UBL.", outcome: "Ένα ενιαίο εργαλείο για Ελλάδα και όλη την Ε.Ε." },
     ],
     h2Pricing: "Εφάπαξ Credits χωρίς Συνδρομή",
-    pricingSub: "2 δωρεάν δοκιμαστικά credits. Πακέτα ($9 / $24 / $59) χωρίς ημερομηνία λήξης.",
+    pricingSub: "Δωρεάν προεπισκόπηση & πρόχειρο PDF. Εφάπαξ πακέτα ($19 / $39 / $79) χωρίς συνδρομή.",
     h2Faq: "Συχνές Ερωτήσεις — myDATA XML & Υποχρεωτική B2B 2026–2027",
     faqs: [
       { question: "Πότε γίνεται υποχρεωτική η B2B ηλεκτρονική τιμολόγηση στην Ελλάδα;", answer: "Η Φάση Α (επιχειρήσεις >€1M) ισχύει από 2 Μαρτίου 2026, η Φάση Β (όλες οι υπόλοιπες επιχειρήσεις) από 2 Νοεμβρίου 2026, με αποκλειστική υποχρεωτική εφαρμογή από 1 Φεβρουαρίου 2027." },
@@ -1111,7 +1111,7 @@ export const EU_2026_MANDATE_VIEWER_PAGES: EuViewerPageSpec[] = [
       { role: "Medzinárodný obchod (SK / DE / PL / AT)", badge: "EN 16931", scenario: "Prijímajú XML faktúry z celej EÚ v rôznych formátoch.", outcome: "Jeden prehliadač pre Peppol, XRechnung, ZUGFeRD aj KSeF." },
     ],
     h2Pricing: "Jednorazové kredity bez predplatného",
-    pricingSub: "2 bezplatné kredity na vyskúšanie. Balíky ($9 / $24 / $59) nikdy neexpirujú.",
+    pricingSub: "Bezplatný náhľad a skúšobné PDF. Jednorazové balíky ($19 / $39 / $79) nikdy neexpirujú.",
     h2Faq: "Časté otázky — Povinná e-Faktúra Slovensko 2027",
     faqs: [
       { question: "Kedy začína povinná elektronická fakturácia na Slovensku?", answer: "Povinná B2B e-fakturácia v štandarde Peppol (EN 16931) pre všetkých slovenských platiteľov DPH začína od 1. januára 2027." },

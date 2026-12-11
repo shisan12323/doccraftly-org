@@ -64,7 +64,7 @@ PALETTES = {
 
 PAGES = [
     ("home", "eu", "EU EN 16931 · ZUGFeRD 2.3 · XRechnung 3.0 · Japan Invoice", "DocCraftly Compliance Workbench", "PDF/A-3 + Embedded CII XML, EPC GiroCode SEPA QR & Export Docs", "DC-2026-1042", ["factur-x.xml EMBEDDED", "EPC069-12 GIROCODE QR", "BT-1..BT-112 VERIFIED", "28 GLOBAL TEMPLATES"]),
-    ("pricing", "vat", "ZERO SUBSCRIPTIONS · PERMANENT CREDITS", "One-Time Credit Packs", "Starter $9 (30) · Business $24 (100) · Accounting $59 (300)", "PACK-2026", ["STARTER · $9 / 30 CREDITS", "BUSINESS · $24 / 100 CREDITS", "ACCOUNTING · $59 / 300 CREDITS", "10 FREE WELCOME CREDITS"]),
+    ("pricing", "vat", "ZERO SUBSCRIPTIONS · PERMANENT CREDITS", "One-Time Credit Packs", "Starter $19 (25) · Business $39 (100) · Tax Desk $79 (300)", "PACK-2026", ["STARTER · $19 / 25 CREDITS", "BUSINESS · $39 / 100 CREDITS", "TAX DESK · $79 / 300 CREDITS", "7-DAY MONEY-BACK GUARANTEE"]),
     ("about", "val", "PRIVACY-FIRST · BROWSER-NATIVE ENGINE", "Built for Statutory Invoicing", "Local PDF/A-3, XML Validation & Private Cloudflare R2 Archiving", "ABOUT-DC", ["100% LOCAL BROWSER ENGINE", "EN 16931 UN/CEFACT CII", "JAPAN NTA T+13 TAX SPLIT", "INCOTERMS 2020 EXPORT"]),
 ]
 

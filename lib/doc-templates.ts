@@ -173,7 +173,7 @@ const SEEDS: RawTemplateSeed[] = [
       },
       {
         question: "Do I need a subscription to export unwatermarked ZUGFeRD invoices?",
-        answer: "No. DocCraftly uses one-time credit packs that never expire, starting at $9 for 30 clean exports, with 2 free trial credits when you create an account.",
+        answer: "No. DocCraftly uses permanent one-time credit packs starting at $19 for 25 clean exports — test live preview and watermarked drafts 100% free first.",
       },
     ],
     preset: {
@@ -1097,7 +1097,7 @@ const SEEDS: RawTemplateSeed[] = [
       },
       {
         question: "Do I get free credits when signing up?",
-        answer: "Yes. Every new account starts with 2 free trial credits.",
+        answer: "Yes. Preview live math and download watermarked draft PDFs free before unlocking clean exports from $19.",
       },
     ],
     preset: {
@@ -1306,7 +1306,7 @@ const SEEDS: RawTemplateSeed[] = [
       },
       {
         question: "Can I export clean unwatermarked PO PDFs?",
-        answer: "Yes, using any one-time credit pack or your 2 free trial credits.",
+        answer: "Yes — download free watermarked drafts anytime or unlock clean print-ready files with any permanent one-time pack from $19.",
       },
     ],
     preset: {

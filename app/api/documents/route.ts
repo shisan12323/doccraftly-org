@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, syncFallbackSessionCredits } from "@/lib/auth";
+import { deductUserCredits } from "@/lib/credits";
 import { getD1, getFallbackStore } from "@/lib/d1";
 import { putArchiveObject } from "@/lib/r2";
 
@@ -81,6 +82,28 @@ export async function POST(request: Request) {
     const payloadJson = JSON.stringify(body.payload ?? {});
     const now = new Date().toISOString();
 
+    const requiresCleanArchiveCredit = Boolean(body.pdfBase64 || body.xmlContent);
+    let updatedBalance: number | undefined;
+    if (requiresCleanArchiveCredit) {
+      const deduct = await deductUserCredits({
+        userId: user.id,
+        amount: 1,
+        reason: "archive_clean_doc",
+        refId: docNumber,
+      });
+      if (!deduct.ok) {
+        return NextResponse.json(
+          {
+            error: "Insufficient credits. Purchase a one-time credit pack (from $19) to archive clean PDF/A-3 + XML to your Cloud Library.",
+            balance: deduct.balance,
+          },
+          { status: 402 }
+        );
+      }
+      updatedBalance = deduct.balance;
+      await syncFallbackSessionCredits(user, deduct.balance);
+    }
+
     let pdfR2Key: string | null = null;
     let xmlR2Key: string | null = null;
 
@@ -145,6 +168,9 @@ export async function POST(request: Request) {
         pdfR2Key,
         xmlR2Key,
         createdAt: now,
+        ...(typeof updatedBalance === "number"
+          ? { balance: updatedBalance, user: { ...user, credits: updatedBalance } }
+          : {}),
       },
       { status: 201 }
     );

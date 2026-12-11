@@ -17,14 +17,13 @@ export default function RefundPolicyPage() {
         <h2>1. Try Before You Buy</h2>
         <p>
           Every user can calculate totals, validate XML/PDF invoices, inspect generated EN 16931 XML, and download
-          watermarked drafts free of charge. New accounts also receive 2 free trial credits to test clean exports
-          before purchasing a pack.
+          watermarked drafts free of charge before unlocking clean unwatermarked exports with a one-time credit pack.
         </p>
 
-        <h2>2. 14-Day Unused Credit Pack Refunds</h2>
+        <h2>2. 7-Day 100% Money-Back Guarantee</h2>
         <p>
-          If you purchased a one-time credit pack and have not spent any credits from that pack, you may request a full
-          refund within 14 calendar days of purchase.
+          If you purchased a one-time credit pack and the exported format does not fit your accounting workflow, or if
+          you have unused credits, email us within 7 calendar days for a full refund — no recurring billing traps.
         </p>
 
         <h2>3. Duplicate Charges &amp; Technical Failures</h2>

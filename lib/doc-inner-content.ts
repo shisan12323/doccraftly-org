@@ -329,7 +329,7 @@ export function getDocRichContent(tpl: DocTemplateDefinition, index: number): Do
     },
     {
       question: `Do I need a monthly subscription to export unwatermarked ${coreKeyword} files?`,
-      answer: `No. DocCraftly uses transparent one-time credit packs starting at $9 for 30 clean exports (credits never expire). You can test live calculation, inspect the EN 16931 CII XML, and run the built-in browser validator completely free.`,
+      answer: `No. DocCraftly uses transparent one-time credit packs starting at $19 for 25 clean exports (credits never expire). You can test live calculation, inspect the EN 16931 CII XML, and run the built-in browser validator completely free.`,
     },
   ];
 

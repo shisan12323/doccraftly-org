@@ -72,8 +72,8 @@ export function LibraryClient() {
       <div className="dc-card" style={{ maxWidth: 560, padding: 24 }}>
         <h2 style={{ marginTop: 0 }}>Sign In to Access Your Cloud Archive</h2>
         <p style={{ color: "var(--dc-ink-muted)" }}>
-          Archive PDF/A-3 invoices, embedded EN 16931 XML files, and export documents in private Cloudflare R2 storage.
-          New accounts and instant guest sessions include 2 free trial credits.
+          Archive PDF/A-3 invoices, embedded EN 16931 XML files, and export documents in private Cloudflare R2 storage
+          and sync your permanent one-time export credits across devices.
         </p>
         <div className="dc-action-bar">
           <Link href="/auth" className="dc-btn dc-btn-primary">Sign In / Instant Guest</Link>

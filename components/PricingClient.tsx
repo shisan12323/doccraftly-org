@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Check, Sparkles } from "lucide-react";
-import type { CreditPack } from "@/lib/credits";
+import type { CreditPack } from "@/lib/credit-packs";
+import { getAttribution, trackFunnelEvent } from "@/lib/tracking";
 
 export function PricingClient({ packs }: { packs: CreditPack[] }) {
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -12,12 +13,18 @@ export function PricingClient({ packs }: { packs: CreditPack[] }) {
   const handleCheckout = async (packId: string) => {
     setLoadingId(packId);
     setMessage(null);
+    const chosen = packs.find((p) => p.id === packId);
+    trackFunnelEvent("begin_checkout", { pack_id: packId, value: chosen?.priceUsd ?? 19, currency: "USD" });
     try {
       const res = await fetch("/api/credits/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ packId }),
+        body: JSON.stringify({
+          packId,
+          returnTo: window.location.pathname || "/pricing",
+          attribution: getAttribution(),
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         checkoutUrl?: string;

@@ -36,6 +36,8 @@ import {
 } from "@/lib/eu-viewer-engine";
 import { renderGiroCodeSvg } from "@/lib/girocode";
 import { buildCompliancePdf } from "@/lib/pdf-builder";
+import { PaywallModal } from "@/components/PaywallModal";
+import { trackFunnelEvent } from "@/lib/tracking";
 
 export type ViewerLocaleCode = "de" | "fr" | "it" | "pl" | "nl" | "es" | "sv" | "nb" | "da" | "fi" | "ro" | "hr" | "el" | "sk" | "en";
 
@@ -149,7 +151,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Vendor",
     colAction: "Action",
     btnInspectRow: "Inspect",
-    ctaGetPack: "Get One-Time Credit Pack ($9)",
+    ctaGetPack: "Get One-Time Credit Pack ($19)",
   },
   de: {
     privacyBadge: "100 % lokal im Browser · DSGVO-konform · 0 Bytes Server-Upload",
@@ -204,7 +206,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Lieferant",
     colAction: "Aktion",
     btnInspectRow: "Prüfen",
-    ctaGetPack: "Einmal-Credit-Paket sichern (ab $9)",
+    ctaGetPack: "Einmal-Credit-Paket sichern (ab $19)",
   },
   fr: {
     privacyBadge: "100 % local dans le navigateur · Conforme RGPD · 0 octet envoyé",
@@ -259,7 +261,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Fournisseur",
     colAction: "Action",
     btnInspectRow: "Ouvrir",
-    ctaGetPack: "Obtenir un pack unique ($9)",
+    ctaGetPack: "Obtenir un pack unique ($19)",
   },
   it: {
     privacyBadge: "Decodifica .P7M / XML 100 % locale · Privacy GDPR · 0 byte inviati",
@@ -314,7 +316,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Fornitore",
     colAction: "Azione",
     btnInspectRow: "Apri",
-    ctaGetPack: "Acquista crediti una tantum ($9)",
+    ctaGetPack: "Acquista crediti una tantum ($19)",
   },
   pl: {
     privacyBadge: "100 % lokalnie w przeglądarce · Zgodność z RODO · 0 bajtów wysłanych",
@@ -369,7 +371,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Sprzedawca",
     colAction: "Akcja",
     btnInspectRow: "Podgląd",
-    ctaGetPack: "Kup jednorazowy pakiet ($9)",
+    ctaGetPack: "Kup jednorazowy pakiet ($19)",
   },
   nl: {
     privacyBadge: "100 % lokaal in uw browser · AVG / GDPR-veilig · 0 bytes geüpload",
@@ -424,7 +426,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Leverancier",
     colAction: "Actie",
     btnInspectRow: "Bekijk",
-    ctaGetPack: "Koop eenmalige credits ($9)",
+    ctaGetPack: "Koop eenmalige credits ($19)",
   },
   es: {
     privacyBadge: "100 % local en el navegador · RGPD seguro · 0 bytes subidos",
@@ -479,7 +481,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Emisor",
     colAction: "Acción",
     btnInspectRow: "Ver",
-    ctaGetPack: "Comprar créditos únicos ($9)",
+    ctaGetPack: "Comprar créditos únicos ($19)",
   },
   sv: {
     privacyBadge: "100 % lokalt i webbläsaren · GDPR-säkert · 0 byte uppladdat",
@@ -534,7 +536,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Leverantör",
     colAction: "Åtgärd",
     btnInspectRow: "Visa",
-    ctaGetPack: "Köp engångskrediter ($9)",
+    ctaGetPack: "Köp engångskrediter ($19)",
   },
   nb: {
     privacyBadge: "100 % lokalt i nettleseren · GDPR-trygt · 0 byte lastet opp",
@@ -589,7 +591,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Leverandør",
     colAction: "Handling",
     btnInspectRow: "Vis",
-    ctaGetPack: "Kjøp engangskreditter ($9)",
+    ctaGetPack: "Kjøp engangskreditter ($19)",
   },
   da: {
     privacyBadge: "100 % lokalt i browseren · GDPR-sikker · 0 bytes uploadet",
@@ -644,7 +646,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Leverandør",
     colAction: "Handling",
     btnInspectRow: "Vis",
-    ctaGetPack: "Køb engangskreditter ($9)",
+    ctaGetPack: "Køb engangskreditter ($19)",
   },
   fi: {
     privacyBadge: "100 % paikallisesti selaimessa · GDPR-turvallinen · 0 tavua palvelimelle",
@@ -699,7 +701,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Toimittaja",
     colAction: "Toiminto",
     btnInspectRow: "Näytä",
-    ctaGetPack: "Osta kertamaksupaketti ($9)",
+    ctaGetPack: "Osta kertamaksupaketti ($19)",
   },
   ro: {
     privacyBadge: "100 % local în browser · Conform GDPR · 0 octeți încărcați",
@@ -754,7 +756,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Furnizor",
     colAction: "Acțiune",
     btnInspectRow: "Deschide",
-    ctaGetPack: "Cumpără pachet credite ($9)",
+    ctaGetPack: "Cumpără pachet credite ($19)",
   },
   hr: {
     privacyBadge: "100 % lokalno u pregledniku · GDPR usklađeno · 0 bajtova prijenosa",
@@ -809,7 +811,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Dobavljač",
     colAction: "Radnja",
     btnInspectRow: "Pregledaj",
-    ctaGetPack: "Kupi jednokratni paket ($9)",
+    ctaGetPack: "Kupi jednokratni paket ($19)",
   },
   el: {
     privacyBadge: "100% τοπικά στον browser · GDPR · 0 bytes αποστολή σε server",
@@ -864,7 +866,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Εκδότης",
     colAction: "Ενέργεια",
     btnInspectRow: "Προβολή",
-    ctaGetPack: "Αγορά πακέτου ($9)",
+    ctaGetPack: "Αγορά πακέτου ($19)",
   },
   sk: {
     privacyBadge: "100 % lokálne v prehliadači · GDPR · 0 bajtov odoslaných na server",
@@ -919,7 +921,7 @@ const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
     colVendor: "Dodávateľ",
     colAction: "Akcia",
     btnInspectRow: "Zobraziť",
-    ctaGetPack: "Jednorazový balík ($9)",
+    ctaGetPack: "Jednorazový balík ($19)",
   },
 };
 
@@ -966,6 +968,8 @@ export function EuInvoiceViewerWorkbench({
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err" | "paywall"; text: string } | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [paywallLabel, setPaywallLabel] = useState("Clean A4 Compliance PDF & Batch Accounting Export");
 
   const selectedInvoice = useMemo(
     () => invoices.find((x) => x.id === selectedId) || invoices[0] || null,
@@ -1086,7 +1090,7 @@ export function EuInvoiceViewerWorkbench({
     setStatusMsg({ kind: "ok", text: `✓ 10 sample invoices parsed locally — ready for Excel / DATEV / FEC / ZIP.` });
   }, [defaultFormat]);
 
-  const consumeCredits = async (amount: number, reason: string): Promise<boolean> => {
+  const consumeCredits = async (amount: number, reason: string, label?: string): Promise<boolean> => {
     try {
       const doDeduct = () =>
         fetch("/api/credits/deduct", {
@@ -1111,9 +1115,11 @@ export function EuInvoiceViewerWorkbench({
         error?: string;
       };
       if (res.status === 402 || !res.ok || !data.ok) {
+        setPaywallLabel(label || "Clean Unwatermarked PDF / Batch Export");
+        setPaywallOpen(true);
         setStatusMsg({
           kind: "paywall",
-          text: data.error || `Needs ${amount} credit(s). Purchase a permanent one-time credit pack to continue.`,
+          text: data.error || `Needs ${amount} credit(s). Unlock a permanent one-time pack starting at $19 to continue.`,
         });
         return false;
       }
@@ -1134,7 +1140,11 @@ export function EuInvoiceViewerWorkbench({
     setStatusMsg(null);
     if (clean) {
       setBusyMsg("Verifying 1 export credit...");
-      const ok = await consumeCredits(1, `viewer_clean_pdf_${pageSlug}`);
+      const ok = await consumeCredits(
+        1,
+        `viewer_clean_pdf_${pageSlug}`,
+        `Clean Unwatermarked A4 PDF (${selectedInvoice.invoiceNumber})`
+      );
       if (!ok) {
         setBusyMsg(null);
         return;
@@ -1147,6 +1157,7 @@ export function EuInvoiceViewerWorkbench({
       const blob = new Blob([pdfBytes.slice().buffer], { type: "application/pdf" });
       const fname = `${selectedInvoice.issueDate}_${safeFileSegment(selectedInvoice.sellerName)}_${safeFileSegment(selectedInvoice.invoiceNumber)}${clean ? "" : "_draft"}.pdf`;
       triggerDownload(blob, fname);
+      if (!clean) trackFunnelEvent("preview_generated", { mode: "eu-viewer-draft", page: pageSlug });
       setStatusMsg({ kind: "ok", text: `✓ ${fname}` });
     } catch {
       setStatusMsg({ kind: "err", text: "Local PDF generation failed." });
@@ -1155,8 +1166,17 @@ export function EuInvoiceViewerWorkbench({
     }
   };
 
-  const handleDownloadExtractedXml = () => {
+  const handleDownloadExtractedXml = async () => {
     if (!selectedInvoice) return;
+    setStatusMsg(null);
+    setBusyMsg("Verifying 1 export credit...");
+    const ok = await consumeCredits(
+      1,
+      `viewer_extract_xml_${pageSlug}`,
+      `Extracted Raw E-Invoice XML (${selectedInvoice.invoiceNumber}.xml)`
+    );
+    setBusyMsg(null);
+    if (!ok) return;
     const fname = `${selectedInvoice.issueDate}_${safeFileSegment(selectedInvoice.invoiceNumber)}.xml`;
     triggerDownload(new Blob([selectedInvoice.rawXml], { type: "application/xml;charset=utf-8" }), fname);
     setStatusMsg({ kind: "ok", text: `✓ Extracted XML saved locally: ${fname}` });
@@ -1168,7 +1188,11 @@ export function EuInvoiceViewerWorkbench({
     if (invoices.length === 0) return;
     setStatusMsg(null);
     setBusyMsg(`Checking ${batchCreditCost} batch credits...`);
-    const ok = await consumeCredits(batchCreditCost, `viewer_batch_${kind}_${pageSlug}`);
+    const ok = await consumeCredits(
+      batchCreditCost,
+      `viewer_batch_${kind}_${pageSlug}`,
+      `Batch ${kind.toUpperCase()} Export (${invoices.length} invoices)`
+    );
     if (!ok) {
       setBusyMsg(null);
       return;
@@ -1446,22 +1470,24 @@ export function EuInvoiceViewerWorkbench({
         >
           <span>{statusMsg.text}</span>
           {statusMsg.kind === "paywall" && (
-            <Link
-              href="/pricing"
+            <button
+              type="button"
+              onClick={() => setPaywallOpen(true)}
               style={{
                 minHeight: 38,
                 padding: "0 14px",
                 borderRadius: 8,
+                border: "none",
                 background: "#1d4ed8",
                 color: "#fff",
-                textDecoration: "none",
                 fontWeight: 700,
+                cursor: "pointer",
                 display: "inline-flex",
                 alignItems: "center",
               }}
             >
               <span>{ui.ctaGetPack}</span>
-            </Link>
+            </button>
           )}
         </div>
       )}
@@ -1878,6 +1904,14 @@ export function EuInvoiceViewerWorkbench({
           </div>
         </div>
       )}
+
+      <PaywallModal
+        open={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        deliverableLabel={paywallLabel}
+        onFallbackDraft={selectedInvoice ? () => void handleSinglePdf(false) : undefined}
+        fallbackDraftLabel={ui.btnDraftPdf}
+      />
     </div>
   );
 }

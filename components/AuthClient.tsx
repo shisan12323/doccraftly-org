@@ -86,7 +86,7 @@ export function AuthClient() {
 
         <p style={{ margin: "0 0 14px", fontSize: "0.9rem", color: "var(--dc-ink-muted)" }}>
           {tab === "register"
-            ? "New accounts include 2 free trial credits for clean PDF/A-3 + XML exports and R2 archiving."
+            ? "Create a free account to sync permanent one-time export credits (from $19) across devices and save documents to your private vault."
             : "Sign in to access your saved compliance documents and permanent credit balance."}
         </p>
 
@@ -134,7 +134,7 @@ export function AuthClient() {
           {error && <div className="dc-status-banner dc-status-err">{error}</div>}
 
           <button type="submit" className="dc-btn dc-btn-primary" disabled={busy}>
-            <span>{busy ? "Processing..." : tab === "register" ? "Create Account & Claim 2 Free Credits" : "Sign In"}</span>
+            <span>{busy ? "Processing..." : tab === "register" ? "Create Free Account" : "Sign In"}</span>
           </button>
         </form>
 
@@ -144,7 +144,7 @@ export function AuthClient() {
 
         <button type="button" className="dc-btn dc-btn-teal" style={{ width: "100%" }} disabled={busy} onClick={handleGuest}>
           <Zap size={16} />
-          <span>Start Instant Guest Account (2 Free Trial Credits)</span>
+          <span>Continue with Instant Guest Session</span>
         </button>
       </div>
     </div>
