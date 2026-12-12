@@ -680,8 +680,23 @@ export async function buildCompliancePdf(
     return { pdfBytes, xmlString: null };
   }
 
-  // Header left: Seller
+  // Header left: Optional Company Logo + Seller
   let y = height - 48;
+  if (doc.sellerLogoDataUrl && /^data:image\/(png|jpeg|jpg);base64,/i.test(doc.sellerLogoDataUrl)) {
+    try {
+      const isPng = /^data:image\/png;base64,/i.test(doc.sellerLogoDataUrl);
+      const b64 = doc.sellerLogoDataUrl.split(",")[1] || "";
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const embedded = isPng ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+      const scaled = embedded.scaleToFit(108, 34);
+      page.drawImage(embedded, { x: margin, y: y - scaled.height + 10, width: scaled.width, height: scaled.height });
+      y -= scaled.height + 8;
+    } catch {
+      // ignore invalid logo image
+    }
+  }
   page.drawText(safePdfText(doc.sellerName || "Seller Name"), {
     x: margin,
     y,

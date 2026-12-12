@@ -125,10 +125,10 @@ export function DocumentWorkbench({ initialPayload, templateSlug, locale = "en" 
     },
   ];
 
-  const handleAiExtract = async (overrideText?: string) => {
+  const handleAiExtract = async (overrideText?: string, overrideImageDataUrl?: string) => {
     const raw = (overrideText ?? aiRawText).trim();
-    if (!raw) {
-      setStatus({ kind: "warn", text: "Paste an email, WhatsApp quote, or old invoice text first." });
+    if (!raw && !overrideImageDataUrl) {
+      setStatus({ kind: "warn", text: "Paste an email, WhatsApp quote, or upload an invoice photo first." });
       return;
     }
     setAiBusy("extract");
@@ -137,7 +137,11 @@ export function DocumentWorkbench({ initialPayload, templateSlug, locale = "en" 
       const res = await fetch("/api/ai/extract-invoice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawText: raw, modeHint: doc.mode }),
+        body: JSON.stringify({
+          rawText: raw || undefined,
+          imageDataUrl: overrideImageDataUrl || undefined,
+          modeHint: doc.mode,
+        }),
       });
       const data = (await res.json()) as Partial<DocumentPayload> & {
         items?: Array<{ description: string; quantity: number; unitPrice: number; taxRate: number }>;
@@ -185,6 +189,62 @@ export function DocumentWorkbench({ initialPayload, templateSlug, locale = "en" 
     } finally {
       setAiBusy(null);
     }
+  };
+
+  const handleAiImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = String(reader.result || "");
+      if (!rawUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1280 / Math.max(img.width || 1, img.height || 1));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext("2d");
+        let compact = rawUrl;
+        if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          compact = c.toDataURL("image/jpeg", 0.84);
+        }
+        void handleAiExtract(aiRawText, compact);
+      };
+      img.onerror = () => void handleAiExtract(aiRawText, rawUrl);
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSellerLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = String(reader.result || "");
+      if (!rawUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 360 / Math.max(img.width || 1, img.height || 1));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          updateField("sellerLogoDataUrl", c.toDataURL("image/png"));
+          setStatus({ kind: "ok", text: "Company logo embedded into live preview & exported A4 PDF." });
+        }
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleAiAudit = async () => {
@@ -900,17 +960,31 @@ export function DocumentWorkbench({ initialPayload, templateSlug, locale = "en" 
                   </button>
                 ))}
               </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => void handleAiExtract()}
                   disabled={aiBusy !== null}
                   className="dc-btn dc-btn-cobalt"
-                  style={{ width: "100%" }}
+                  style={{ flex: "1 1 200px" }}
                 >
                   <Sparkles size={15} />
                   <span>{aiBusy === "extract" ? "Extracting..." : "Extract & Fill Live Form"}</span>
                 </button>
+                <label
+                  className="dc-btn dc-btn-outline"
+                  style={{ cursor: aiBusy ? "not-allowed" : "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  <Upload size={15} />
+                  <span>{isDe ? "Rechnungsfoto scannen (KI-Vision)" : "Scan Invoice Photo (AI Vision)"}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={aiBusy !== null}
+                    onChange={handleAiImageUpload}
+                    style={{ display: "none" }}
+                  />
+                </label>
               </div>
             </div>
 
@@ -1199,6 +1273,38 @@ export function DocumentWorkbench({ initialPayload, templateSlug, locale = "en" 
                   </div>
                 </div>
               )}
+
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10, padding: "8px 12px", borderRadius: 10, background: "#f8fafc", border: "1px dashed #cbd5e1" }}>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                  {doc.sellerLogoDataUrl ? (
+                    <img
+                      src={doc.sellerLogoDataUrl}
+                      alt="Company logo"
+                      style={{ height: 30, maxWidth: 110, objectFit: "contain", borderRadius: 4, background: "#fff", padding: 2 }}
+                    />
+                  ) : null}
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: "#334155" }}>
+                    {doc.sellerLogoDataUrl
+                      ? isDe ? "Firmenlogo im PDF aktiv" : "Company Logo Embedded in PDF"
+                      : isDe ? "Firmenlogo hinzufügen (optional, PNG/JPG)" : "+ Add Your Company Logo (Optional, PNG/JPG)"}
+                  </span>
+                </div>
+                <div style={{ display: "inline-flex", gap: 6 }}>
+                  <label className="dc-btn dc-btn-outline dc-btn-sm" style={{ cursor: "pointer" }}>
+                    <span>{doc.sellerLogoDataUrl ? (isDe ? "Ändern" : "Replace") : (isDe ? "Logo wählen" : "Upload Logo")}</span>
+                    <input type="file" accept="image/png,image/jpeg" onChange={handleSellerLogoUpload} style={{ display: "none" }} />
+                  </label>
+                  {doc.sellerLogoDataUrl && (
+                    <button
+                      type="button"
+                      className="dc-btn dc-btn-outline dc-btn-sm"
+                      onClick={() => updateField("sellerLogoDataUrl", undefined)}
+                    >
+                      {isDe ? "Entfernen" : "Remove"}
+                    </button>
+                  )}
+                </div>
+              </div>
 
               <div className="dc-field-grid dc-field-grid-2">
                 <div className="dc-field">
@@ -1672,6 +1778,13 @@ export function DocumentWorkbench({ initialPayload, templateSlug, locale = "en" 
             <div className="dc-ledger-card">
               <div className="dc-ledger-head">
                 <div>
+                  {doc.sellerLogoDataUrl && (
+                    <img
+                      src={doc.sellerLogoDataUrl}
+                      alt={`${doc.sellerName} logo`}
+                      style={{ height: 32, maxWidth: 120, objectFit: "contain", marginBottom: 6, display: "block" }}
+                    />
+                  )}
                   <div style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--dc-primary)", textTransform: "uppercase" }}>
                     {doc.mode === "eu-einvoice"
                       ? `EN 16931 · ${doc.euProfile.toUpperCase()}`

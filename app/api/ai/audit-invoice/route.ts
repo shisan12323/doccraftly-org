@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkApiRateLimit, rateLimitErrorResponse } from "@/lib/anti-abuse";
+import { getCfEnv } from "@/lib/d1";
 
 interface AuditCheck {
   severity: "pass" | "warn" | "error";
@@ -136,28 +137,31 @@ export async function POST(request: Request) {
     }
 
     // Optional AI second-opinion tip if GRSAI_API_KEY is available
-    const grsKey = (process.env.GRSAI_API_KEY || "").trim();
+    const env = (await getCfEnv()) as Record<string, string | undefined>;
+    const grsKey = (env.GRSAI_API_KEY || process.env.GRSAI_API_KEY || "").trim();
     if (grsKey) {
-      try {
-        const base = (process.env.GRSAI_BASE_URL || "https://grsaiapi.com").trim().replace(/\/$/, "");
-        const res = await fetch(`${base}/v1/chat/completions`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${grsKey}` },
-          body: JSON.stringify({
-            model: "gemini-2.5-flash",
-            messages: [
-              {
-                role: "system",
-                content: "You are a concise European/Japanese tax compliance advisor. Give ONE short practical tip (max 140 chars) about this invoice JSON. Plain text only.",
-              },
-              { role: "user", content: JSON.stringify(doc).slice(0, 1500) },
-            ],
-            max_tokens: 80,
-            temperature: 0.2,
-          }),
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (res.ok) {
+      const base = (env.GRSAI_BASE_URL || process.env.GRSAI_BASE_URL || "https://grsaiapi.com").trim().replace(/\/$/, "");
+      const langHint = typeof (doc as { locale?: string }).locale === "string" ? (doc as { locale?: string }).locale : "en";
+      for (const model of ["gemini-2.5-flash", "gemini-3.5-flash"]) {
+        try {
+          const res = await fetch(`${base}/v1/chat/completions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${grsKey}` },
+            body: JSON.stringify({
+              model,
+              messages: [
+                {
+                  role: "system",
+                  content: `You are a concise European/Japanese/global tax compliance advisor. Respond in language code "${langHint}". Give ONE short practical tip (max 150 chars) about this invoice JSON. Plain text only.`,
+                },
+                { role: "user", content: JSON.stringify(doc).slice(0, 1500) },
+              ],
+              max_tokens: 450,
+              temperature: 0.2,
+            }),
+            signal: AbortSignal.timeout(12_000),
+          });
+          if (!res.ok) continue;
           const data = (await res.json().catch(() => ({}))) as { choices?: Array<{ message?: { content?: string } }> };
           const tip = data?.choices?.[0]?.message?.content?.trim();
           if (tip) {
@@ -166,10 +170,11 @@ export async function POST(request: Request) {
               title: "AI Compliance Advisor Note",
               detail: tip.slice(0, 220),
             });
+            break;
           }
+        } catch {
+          continue;
         }
-      } catch {
-        // deterministic checks already complete
       }
     }
 

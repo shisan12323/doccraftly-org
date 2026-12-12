@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { checkApiRateLimit, rateLimitErrorResponse } from "@/lib/anti-abuse";
+import { getCfEnv } from "@/lib/d1";
 
 interface ExtractRequest {
   rawText?: string;
+  imageDataUrl?: string;
   modeHint?: string;
 }
 
@@ -127,19 +129,26 @@ export async function POST(request: Request) {
 
     const body = (await request.json().catch(() => ({}))) as ExtractRequest;
     const rawText = (body.rawText || "").trim().slice(0, 6000);
-    if (!rawText) {
-      return NextResponse.json({ error: "Please paste an email, quote, or invoice note." }, { status: 400 });
+    const validImageDataUrl =
+      typeof body.imageDataUrl === "string" &&
+      body.imageDataUrl.length <= 2_400_000 &&
+      /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(body.imageDataUrl)
+        ? body.imageDataUrl
+        : undefined;
+    if (!rawText && !validImageDataUrl) {
+      return NextResponse.json({ error: "Please paste an email/quote or upload an invoice image." }, { status: 400 });
     }
 
-    const fallback = deterministicExtract(rawText, body.modeHint);
-    const grsKey = (process.env.GRSAI_API_KEY || "").trim();
+    const fallback = deterministicExtract(rawText || "Invoice uploaded via image", body.modeHint);
+    const env = (await getCfEnv()) as Record<string, string | undefined>;
+    const grsKey = (env.GRSAI_API_KEY || process.env.GRSAI_API_KEY || "").trim();
     if (!grsKey) {
       return NextResponse.json(fallback);
     }
 
-    const base = (process.env.GRSAI_BASE_URL || "https://grsaiapi.com").trim().replace(/\/$/, "");
-    const systemPrompt = `You are a multilingual B2B accounting parser for EU EN 16931 (ZUGFeRD/XRechnung/Factur-X), Japan Qualified Invoices, and Export Commercial Invoices.
-Extract fields from the user's pasted email/quote/message and return ONLY valid JSON (no markdown fences):
+    const base = (env.GRSAI_BASE_URL || process.env.GRSAI_BASE_URL || "https://grsaiapi.com").trim().replace(/\/$/, "");
+    const systemPrompt = `You are a multilingual B2B accounting parser with multimodal OCR vision for EU EN 16931 (ZUGFeRD/XRechnung/Factur-X), Swiss QR-Bill, Japan Qualified Invoices, and Export Commercial Invoices.
+Extract EVERY field from the user's pasted email/quote or uploaded invoice image and return ONLY valid JSON (no markdown fences):
 {
   "mode": "eu-einvoice" | "japan-invoice" | "commercial-export" | "receipt-payslip",
   "currency": "EUR" | "USD" | "JPY" | "GBP",
@@ -160,6 +169,19 @@ Extract fields from the user's pasted email/quote/message and return ONLY valid 
   "items": [{ "description": string, "quantity": number, "unitPrice": number, "taxRate": number }]
 }`;
 
+    const userContent: string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }> =
+      validImageDataUrl
+        ? [
+            {
+              type: "text",
+              text: rawText
+                ? `Extract structured invoice fields from this image and note: ${rawText}`
+                : "Extract all structured invoice fields (seller, buyer, VAT IDs, IBAN, invoice number, dates, and line items) from this invoice image.",
+            },
+            { type: "image_url", image_url: { url: validImageDataUrl } },
+          ]
+        : rawText;
+
     for (const model of ["gemini-2.5-flash", "gemini-3.5-flash", "gpt-5.6-sol"]) {
       try {
         const res = await fetch(`${base}/v1/chat/completions`, {
@@ -172,12 +194,12 @@ Extract fields from the user's pasted email/quote/message and return ONLY valid 
             model,
             messages: [
               { role: "system", content: systemPrompt },
-              { role: "user", content: rawText },
+              { role: "user", content: userContent },
             ],
-            max_tokens: 900,
+            max_tokens: 1100,
             temperature: 0.1,
           }),
-          signal: AbortSignal.timeout(15_000),
+          signal: AbortSignal.timeout(20_000),
         });
         if (!res.ok) continue;
         const data = (await res.json().catch(() => ({}))) as {

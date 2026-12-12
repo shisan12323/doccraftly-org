@@ -32,6 +32,7 @@ export interface DocumentPayload {
   sellerCountry: string;
   sellerVatId: string;
   sellerEmail: string;
+  sellerLogoDataUrl?: string;
   buyerName: string;
   buyerAddress: string;
   buyerCity: string;

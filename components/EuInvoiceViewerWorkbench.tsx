@@ -1263,6 +1263,12 @@ export function EuInvoiceViewerWorkbench({
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err" | "paywall"; text: string } | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallLabel, setPaywallLabel] = useState(rt.defaultPaywall);
+  const [aiAuditBusy, setAiAuditBusy] = useState(false);
+  const [aiAuditResult, setAiAuditResult] = useState<{
+    score: number;
+    status: string;
+    checks: Array<{ severity: string; title: string; detail: string }>;
+  } | null>(null);
   const draftKey = `dc_viewer_draft_${pageSlug}`;
   const draftHydrated = useRef(false);
 
@@ -1974,7 +1980,61 @@ export function EuInvoiceViewerWorkbench({
                 {copiedKey === "amt" ? <Check size={13} color="#059669" /> : <Copy size={13} />}
                 <span>{copiedKey === "amt" ? ui.copiedLabel : `${ui.copyAmount}: ${selectedInvoice.grossTotal.toFixed(2)} ${selectedInvoice.currency}`}</span>
               </button>
+              <button
+                type="button"
+                disabled={aiAuditBusy}
+                onClick={async () => {
+                  setAiAuditBusy(true);
+                  setAiAuditResult(null);
+                  try {
+                    const payload = parsedInvoiceToDocumentPayload(selectedInvoice);
+                    const res = await fetch("/api/ai/audit-invoice", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ ...payload, locale }),
+                    });
+                    const data = (await res.json().catch(() => null)) as {
+                      score?: number;
+                      status?: string;
+                      checks?: Array<{ severity: string; title: string; detail: string }>;
+                    } | null;
+                    if (res.ok && data && Array.isArray(data.checks)) {
+                      setAiAuditResult({
+                        score: Number(data.score ?? selectedInvoice.complianceScore),
+                        status: data.status || "pass",
+                        checks: data.checks,
+                      });
+                    }
+                  } finally {
+                    setAiAuditBusy(false);
+                  }
+                }}
+                style={{ minHeight: 34, padding: "0 12px", borderRadius: 7, border: "1px solid #93c5fd", background: "#eff6ff", color: "#1d4ed8", fontSize: 12, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5, marginLeft: "auto" }}
+              >
+                <Sparkles size={13} aria-hidden="true" />
+                <span>{aiAuditBusy ? "AI..." : "AI Audit & Tax Tip"}</span>
+              </button>
             </div>
+
+            {aiAuditResult && (
+              <div style={{ padding: "12px 18px", background: "#f0f9ff", borderBottom: "1px solid #bae6fd", display: "grid", gap: 6 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: "#0369a1", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span>✦ AI EN 16931 Compliance Score: {aiAuditResult.score} / 100</span>
+                  <button
+                    type="button"
+                    onClick={() => setAiAuditResult(null)}
+                    style={{ border: "none", background: "transparent", color: "#0369a1", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                  >
+                    ✕
+                  </button>
+                </div>
+                {aiAuditResult.checks.slice(-3).map((chk, idx) => (
+                  <div key={idx} style={{ fontSize: 12, color: "#0f172a", background: "#fff", border: "1px solid #e0f2fe", borderRadius: 7, padding: "7px 10px" }}>
+                    <strong>{chk.title}:</strong> {chk.detail}
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div style={{ padding: 18, display: "grid", gap: 18 }}>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
