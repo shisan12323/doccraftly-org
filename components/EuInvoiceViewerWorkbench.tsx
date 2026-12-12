@@ -951,6 +951,298 @@ function safeFileSegment(s: string): string {
     .slice(0, 32);
 }
 
+interface ViewerRuntimeMsgs {
+  parsingFiles: (n: number) => string;
+  parsedOk: (n: number) => string;
+  parsedPartial: (ok: number, err: number, firstErr: string) => string;
+  sampleLoaded: (fmt: string, num: string) => string;
+  batchSampleLoaded: string;
+  verifyingCredit: string;
+  checkingBatchCredits: (n: number) => string;
+  generatingPdf: string;
+  pdfFailed: string;
+  xmlSaved: (fname: string) => string;
+  buildingZip: (n: number) => string;
+  batchExported: (n: number, kind: string) => string;
+  batchFailed: string;
+  creditVerifyFailed: string;
+  needsCredits: (n: number) => string;
+  defaultPaywall: string;
+}
+
+const VIEWER_RUNTIME_MSGS: Record<ViewerLocaleCode, ViewerRuntimeMsgs> = {
+  en: {
+    parsingFiles: (n) => `Parsing ${n} file(s) locally...`,
+    parsedOk: (n) => `✓ ${n} file(s) parsed 100% locally (0 bytes uploaded).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} skipped: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 bytes uploaded.`,
+    batchSampleLoaded: "✓ 10 sample invoices parsed locally — ready for Excel / DATEV / FEC / ZIP.",
+    verifyingCredit: "Verifying 1 export credit...",
+    checkingBatchCredits: (n) => `Checking ${n} batch credits...`,
+    generatingPdf: "Generating A4 PDF locally...",
+    pdfFailed: "Local PDF generation failed.",
+    xmlSaved: (f) => `✓ Extracted XML saved locally: ${f}`,
+    buildingZip: (n) => `Building ${n} clean renamed A4 PDFs locally...`,
+    batchExported: (n, k) => `✓ Exported ${n} invoice(s) locally (${k}).`,
+    batchFailed: "Batch export encountered an error in the browser.",
+    creditVerifyFailed: "Unable to verify credits right now. Please try again.",
+    needsCredits: (n) => `Needs ${n} credit(s). Unlock a permanent one-time pack starting at $19 to continue.`,
+    defaultPaywall: "Clean Unwatermarked PDF / Batch Export",
+  },
+  de: {
+    parsingFiles: (n) => `Lese ${n} Datei(en) lokal im Browser ein...`,
+    parsedOk: (n) => `✓ ${n} Datei(en) 100 % lokal geprüft (0 Bytes hochgeladen).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} übersprungen: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 Bytes hochgeladen.`,
+    batchSampleLoaded: "✓ 10 Beispielrechnungen lokal eingelesen — bereit für Excel / DATEV / ZIP.",
+    verifyingCredit: "Prüfe 1 Export-Credit...",
+    checkingBatchCredits: (n) => `Prüfe ${n} Stapel-Credits...`,
+    generatingPdf: "Erzeuge A4-PDF lokal...",
+    pdfFailed: "Lokale PDF-Erstellung fehlgeschlagen.",
+    xmlSaved: (f) => `✓ Extrahiertes XML lokal gespeichert: ${f}`,
+    buildingZip: (n) => `Erstelle ${n} sauber benannte A4-PDFs lokal...`,
+    batchExported: (n, k) => `✓ ${n} Rechnung(en) lokal exportiert (${k}).`,
+    batchFailed: "Fehler beim lokalen Stapel-Export im Browser.",
+    creditVerifyFailed: "Credits konnten gerade nicht geprüft werden. Bitte erneut versuchen.",
+    needsCredits: (n) => `${n} Credit(s) erforderlich. Dauerhaftes Einmal-Paket ab $19 freischalten.`,
+    defaultPaywall: "Sauberes A4-PDF / Stapel-Export ohne Wasserzeichen",
+  },
+  fr: {
+    parsingFiles: (n) => `Analyse locale de ${n} fichier(s)...`,
+    parsedOk: (n) => `✓ ${n} fichier(s) analysé(s) 100 % localement (0 octet envoyé).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} ignoré(s) : ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 octet envoyé.`,
+    batchSampleLoaded: "✓ 10 factures d'exemple analysées localement — prêtes pour Excel / FEC / ZIP.",
+    verifyingCredit: "Vérification de 1 crédit d'export...",
+    checkingBatchCredits: (n) => `Vérification de ${n} crédits de lot...`,
+    generatingPdf: "Génération du PDF A4 en local...",
+    pdfFailed: "Échec de la génération locale du PDF.",
+    xmlSaved: (f) => `✓ XML extrait enregistré localement : ${f}`,
+    buildingZip: (n) => `Création locale de ${n} PDF A4 renommés...`,
+    batchExported: (n, k) => `✓ ${n} facture(s) exportée(s) localement (${k}).`,
+    batchFailed: "Erreur lors de l'export groupé dans le navigateur.",
+    creditVerifyFailed: "Impossible de vérifier vos crédits pour le moment. Veuillez réessayer.",
+    needsCredits: (n) => `${n} crédit(s) requis. Débloquez un pack unique permanent dès 19 $.`,
+    defaultPaywall: "PDF A4 propre / Export groupé sans filigrane",
+  },
+  it: {
+    parsingFiles: (n) => `Analisi locale di ${n} file in corso...`,
+    parsedOk: (n) => `✓ ${n} file analizzato/i al 100 % in locale (0 byte caricati).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} saltato/i: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 byte caricati.`,
+    batchSampleLoaded: "✓ 10 fatture di esempio analizzate in locale — pronte per Excel / ZIP.",
+    verifyingCredit: "Verifica di 1 credito di export...",
+    checkingBatchCredits: (n) => `Verifica di ${n} crediti per il lotto...`,
+    generatingPdf: "Generazione PDF A4 in locale...",
+    pdfFailed: "Generazione locale del PDF non riuscita.",
+    xmlSaved: (f) => `✓ XML estratto salvato in locale: ${f}`,
+    buildingZip: (n) => `Creazione locale di ${n} PDF A4 rinominati...`,
+    batchExported: (n, k) => `✓ Esportate ${n} fattura/e in locale (${k}).`,
+    batchFailed: "Errore durante l'esportazione batch nel browser.",
+    creditVerifyFailed: "Impossibile verificare i crediti ora. Riprova tra poco.",
+    needsCredits: (n) => `Servono ${n} credito/i. Sblocca un pacchetto una tantum da $19 per continuare.`,
+    defaultPaywall: "PDF A4 pulito / Export batch senza filigrana",
+  },
+  pl: {
+    parsingFiles: (n) => `Lokalne przetwarzanie ${n} pliku/ów...`,
+    parsedOk: (n) => `✓ Przeanalizowano ${n} plik(ów) w 100 % lokalnie (0 bajtów wysłano).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} pominięto: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 bajtów wysłano.`,
+    batchSampleLoaded: "✓ 10 przykładowych faktur wczytano lokalnie — gotowe do Excel / ZIP.",
+    verifyingCredit: "Sprawdzanie 1 kredytu eksportu...",
+    checkingBatchCredits: (n) => `Sprawdzanie ${n} kredytów pakietowych...`,
+    generatingPdf: "Lokalne generowanie PDF A4...",
+    pdfFailed: "Lokalne generowanie PDF nie powiodło się.",
+    xmlSaved: (f) => `✓ Wyodrębniony plik XML zapisany lokalnie: ${f}`,
+    buildingZip: (n) => `Tworzenie ${n} czystych plików PDF A4 lokalnie...`,
+    batchExported: (n, k) => `✓ Wyeksportowano lokalnie ${n} faktur(y) (${k}).`,
+    batchFailed: "Wystąpił błąd podczas eksportu zbiorczego w przeglądarce.",
+    creditVerifyFailed: "Nie można teraz zweryfikować kredytów. Spróbuj ponownie.",
+    needsCredits: (n) => `Wymagane kredyty: ${n}. Odblokuj jednorazowy pakiet od $19.`,
+    defaultPaywall: "Czysty PDF A4 / Eksport zbiorczy bez znaku wodnego",
+  },
+  nl: {
+    parsingFiles: (n) => `${n} bestand(en) lokaal verwerken...`,
+    parsedOk: (n) => `✓ ${n} bestand(en) 100 % lokaal uitgelezen (0 bytes geüpload).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} overgeslagen: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 bytes geüpload.`,
+    batchSampleLoaded: "✓ 10 voorbeeldfacturen lokaal ingelezen — klaar voor Excel / ZIP.",
+    verifyingCredit: "1 export-credit controleren...",
+    checkingBatchCredits: (n) => `${n} batch-credits controleren...`,
+    generatingPdf: "A4-PDF lokaal genereren...",
+    pdfFailed: "Lokale PDF-generatie mislukt.",
+    xmlSaved: (f) => `✓ Geëxtraheerde XML lokaal opgeslagen: ${f}`,
+    buildingZip: (n) => `${n} schone hernoemde A4-PDF's lokaal aanmaken...`,
+    batchExported: (n, k) => `✓ ${n} factuur/facturen lokaal geëxporteerd (${k}).`,
+    batchFailed: "Fout bij batch-export in de browser.",
+    creditVerifyFailed: "Kan credits momenteel niet verifiëren. Probeer het opnieuw.",
+    needsCredits: (n) => `${n} credit(s) vereist. Kies een eenmalig pakket vanaf $19.`,
+    defaultPaywall: "Schone A4-PDF / Batch-export zonder watermerk",
+  },
+  es: {
+    parsingFiles: (n) => `Analizando ${n} archivo(s) localmente...`,
+    parsedOk: (n) => `✓ ${n} archivo(s) procesado(s) 100 % en local (0 bytes subidos).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} omitido(s): ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 bytes subidos.`,
+    batchSampleLoaded: "✓ 10 facturas de ejemplo analizadas localmente — listas para Excel / ZIP.",
+    verifyingCredit: "Verificando 1 crédito de exportación...",
+    checkingBatchCredits: (n) => `Verificando ${n} créditos de lote...`,
+    generatingPdf: "Generando PDF A4 localmente...",
+    pdfFailed: "Error al generar el PDF localmente.",
+    xmlSaved: (f) => `✓ XML extraído guardado localmente: ${f}`,
+    buildingZip: (n) => `Generando ${n} PDF A4 limpios y renombrados...`,
+    batchExported: (n, k) => `✓ Exportadas ${n} factura(s) localmente (${k}).`,
+    batchFailed: "Error durante la exportación por lotes en el navegador.",
+    creditVerifyFailed: "No se pudieron verificar los créditos ahora. Inténtalo de nuevo.",
+    needsCredits: (n) => `Necesitas ${n} crédito(s). Desbloquea un paquete único desde $19.`,
+    defaultPaywall: "PDF A4 limpio / Exportación por lotes sin marca de agua",
+  },
+  sv: {
+    parsingFiles: (n) => `Tolkar ${n} fil(er) lokalt...`,
+    parsedOk: (n) => `✓ ${n} fil(er) tolkade 100 % lokalt (0 byte uppladdade).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} hoppades över: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 byte uppladdade.`,
+    batchSampleLoaded: "✓ 10 exempelfakturor tolkade lokalt — redo för Excel / ZIP.",
+    verifyingCredit: "Kontrollerar 1 exportkredit...",
+    checkingBatchCredits: (n) => `Kontrollerar ${n} batchkrediter...`,
+    generatingPdf: "Skapar A4-PDF lokalt...",
+    pdfFailed: "Lokal PDF-generering misslyckades.",
+    xmlSaved: (f) => `✓ Extraherad XML sparad lokalt: ${f}`,
+    buildingZip: (n) => `Skapar ${n} rena omdöpta A4-PDF-filer lokalt...`,
+    batchExported: (n, k) => `✓ Exporterade ${n} faktura/fakturor lokalt (${k}).`,
+    batchFailed: "Ett fel uppstod vid batchexport i webbläsaren.",
+    creditVerifyFailed: "Kunde inte verifiera krediter just nu. Försök igen.",
+    needsCredits: (n) => `Kräver ${n} kredit(er). Lås upp ett engångspaket från $19 för att fortsätta.`,
+    defaultPaywall: "Ren A4-PDF / Batchexport utan vattenstämpel",
+  },
+  nb: {
+    parsingFiles: (n) => `Leser ${n} fil(er) lokalt...`,
+    parsedOk: (n) => `✓ ${n} fil(er) lest 100 % lokalt (0 byte lastet opp).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} hoppet over: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 byte lastet opp.`,
+    batchSampleLoaded: "✓ 10 eksempelfakturaer lest lokalt — klare for Excel / ZIP.",
+    verifyingCredit: "Kontrollerer 1 eksportkreditt...",
+    checkingBatchCredits: (n) => `Kontrollerer ${n} bunke-kreditter...`,
+    generatingPdf: "Genererer A4-PDF lokalt...",
+    pdfFailed: "Lokal PDF-generering mislyktes.",
+    xmlSaved: (f) => `✓ Ekstrahert XML lagret lokalt: ${f}`,
+    buildingZip: (n) => `Bygger ${n} rene A4-PDF-er lokalt...`,
+    batchExported: (n, k) => `✓ Eksporterte ${n} faktura(er) lokalt (${k}).`,
+    batchFailed: "Feil under bunkeeksport i nettleseren.",
+    creditVerifyFailed: "Kunne ikke verifisere kreditter nå. Prøv igjen.",
+    needsCredits: (n) => `Krever ${n} kreditt(er). Lås opp en engangspakke fra $19.`,
+    defaultPaywall: "Ren A4-PDF / Bunkeeksport uten vannmerke",
+  },
+  da: {
+    parsingFiles: (n) => `Behandler ${n} fil(er) lokalt...`,
+    parsedOk: (n) => `✓ ${n} fil(er) behandlet 100 % lokalt (0 bytes uploadet).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} sprunget over: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 bytes uploadet.`,
+    batchSampleLoaded: "✓ 10 eksempelfakturaer indlæst lokalt — klar til Excel / ZIP.",
+    verifyingCredit: "Kontrollerer 1 eksportkredit...",
+    checkingBatchCredits: (n) => `Kontrollerer ${n} batchkreditter...`,
+    generatingPdf: "Genererer A4-PDF lokalt...",
+    pdfFailed: "Lokal PDF-generering mislykkedes.",
+    xmlSaved: (f) => `✓ Udtrukket XML gemt lokalt: ${f}`,
+    buildingZip: (n) => `Opretter ${n} rene omdøbte A4-PDF'er lokalt...`,
+    batchExported: (n, k) => `✓ Eksporterede ${n} faktura(er) lokalt (${k}).`,
+    batchFailed: "Fejl under batcheksport i browseren.",
+    creditVerifyFailed: "Kunne ikke bekræfte kreditter lige nu. Prøv igen.",
+    needsCredits: (n) => `Kræver ${n} kredit(ter). Lås en engangspakke op fra $19.`,
+    defaultPaywall: "Ren A4-PDF / Batcheksport uden vandmærke",
+  },
+  fi: {
+    parsingFiles: (n) => `Käsitellään ${n} tiedostoa paikallisesti...`,
+    parsedOk: (n) => `✓ ${n} tiedosto(a) jäsennetty 100 % paikallisesti (0 tavua ladattu).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} ohitettu: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 tavua ladattu.`,
+    batchSampleLoaded: "✓ 10 esimerkkilaskua jäsennetty paikallisesti — valmiina Excel / ZIP -vientiin.",
+    verifyingCredit: "Tarkistetaan 1 vientikrediitti...",
+    checkingBatchCredits: (n) => `Tarkistetaan ${n} eräkrediittiä...`,
+    generatingPdf: "Luodaan A4-PDF paikallisesti...",
+    pdfFailed: "Paikallinen PDF-luonti epäonnistui.",
+    xmlSaved: (f) => `✓ Purettu XML tallennettu paikallisesti: ${f}`,
+    buildingZip: (n) => `Luodaan ${n} puhdasta nimettyä A4-PDF:ää paikallisesti...`,
+    batchExported: (n, k) => `✓ Viety ${n} lasku(a) paikallisesti (${k}).`,
+    batchFailed: "Eräviennissä tapahtui virhe selaimessa.",
+    creditVerifyFailed: "Krediittien tarkistus epäonnistui juuri nyt. Yritä uudelleen.",
+    needsCredits: (n) => `Tarvitaan ${n} krediitti(ä). Avaa kertamaksupaketti alk. $19.`,
+    defaultPaywall: "Puhdas A4-PDF / Erävienti ilman vesileimaa",
+  },
+  ro: {
+    parsingFiles: (n) => `Se analizează local ${n} fișier(e)...`,
+    parsedOk: (n) => `✓ ${n} fișier(e) procesat(e) 100 % local (0 octeți încărcați).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} omis(e): ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 octeți încărcați.`,
+    batchSampleLoaded: "✓ 10 facturi exemplu analizate local — gata pentru Excel / ZIP.",
+    verifyingCredit: "Se verifică 1 credit de export...",
+    checkingBatchCredits: (n) => `Se verifică ${n} credite pentru lot...`,
+    generatingPdf: "Se generează PDF A4 local...",
+    pdfFailed: "Generarea locală a PDF-ului a eșuat.",
+    xmlSaved: (f) => `✓ XML extras salvat local: ${f}`,
+    buildingZip: (n) => `Se generează local ${n} fișiere PDF A4 curate...`,
+    batchExported: (n, k) => `✓ S-au exportat local ${n} facturi (${k}).`,
+    batchFailed: "Eroare la exportul în lot în browser.",
+    creditVerifyFailed: "Nu s-au putut verifica creditele acum. Încercați din nou.",
+    needsCredits: (n) => `Necesită ${n} credit(e). Deblocați un pachet unic de la $19.`,
+    defaultPaywall: "PDF A4 curat / Export în lot fără filigran",
+  },
+  hr: {
+    parsingFiles: (n) => `Lokalna obrada ${n} datoteke/a...`,
+    parsedOk: (n) => `✓ Obrađeno ${n} datoteka 100 % lokalno (0 bajtova poslano).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} preskočeno: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 bajtova poslano.`,
+    batchSampleLoaded: "✓ 10 oglednih računa obrađeno lokalno — spremno za Excel / ZIP.",
+    verifyingCredit: "Provjera 1 kredita za izvoz...",
+    checkingBatchCredits: (n) => `Provjera ${n} kredita za skupni izvoz...`,
+    generatingPdf: "Lokalno generiranje A4 PDF-a...",
+    pdfFailed: "Lokalno generiranje PDF-a nije uspjelo.",
+    xmlSaved: (f) => `✓ Izdvojeni XML spremljen lokalno: ${f}`,
+    buildingZip: (n) => `Lokalna izrada ${n} čistih preimenovanih A4 PDF-ova...`,
+    batchExported: (n, k) => `✓ Lokalno izvezeno ${n} račun(a) (${k}).`,
+    batchFailed: "Došlo je do pogreške pri skupnom izvozu u pregledniku.",
+    creditVerifyFailed: "Trenutno nije moguće provjeriti kredite. Pokušajte ponovno.",
+    needsCredits: (n) => `Potrebno ${n} kredit(a). Otključajte jednokratni paket od $19.`,
+    defaultPaywall: "Čisti A4 PDF / Skupni izvoz bez vodenog žiga",
+  },
+  el: {
+    parsingFiles: (n) => `Τοπική ανάλυση ${n} αρχείου/ων...`,
+    parsedOk: (n) => `✓ Αναλύθηκαν ${n} αρχεία 100 % τοπικά (0 bytes απεστάλησαν).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} παραλείφθηκαν: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 bytes απεστάλησαν.`,
+    batchSampleLoaded: "✓ 10 δείγματα τιμολογίων αναλύθηκαν τοπικά — έτοιμα για Excel / ZIP.",
+    verifyingCredit: "Έλεγχος 1 μονάδας εξαγωγής...",
+    checkingBatchCredits: (n) => `Έλεγχος ${n} μονάδων μαζικής εξαγωγής...`,
+    generatingPdf: "Τοπική δημιουργία PDF A4...",
+    pdfFailed: "Αποτυχία τοπικής δημιουργίας PDF.",
+    xmlSaved: (f) => `✓ Το XML αποθηκεύτηκε τοπικά: ${f}`,
+    buildingZip: (n) => `Τοπική δημιουργία ${n} καθαρών αρχείων PDF A4...`,
+    batchExported: (n, k) => `✓ Εξήχθησαν τοπικά ${n} τιμολόγια (${k}).`,
+    batchFailed: "Σφάλμα κατά τη μαζική εξαγωγή στον browser.",
+    creditVerifyFailed: "Αδυναμία επαλήθευσης μονάδων αυτή τη στιγμή. Δοκιμάστε ξανά.",
+    needsCredits: (n) => `Απαιτούνται ${n} μονάδες. Ξεκλειδώστε εφάπαξ πακέτο από $19.`,
+    defaultPaywall: "Καθαρό A4 PDF / Μαζική εξαγωγή χωρίς υδατογράφημα",
+  },
+  sk: {
+    parsingFiles: (n) => `Lokálne spracovanie ${n} súboru/ov...`,
+    parsedOk: (n) => `✓ Spracovaných ${n} súbor(ov) 100 % lokálne (0 bajtov odoslaných).`,
+    parsedPartial: (ok, err, e) => `${ok} OK · ${err} preskočených: ${e}`,
+    sampleLoaded: (fmt, num) => `✓ ${fmt} (#${num}) — 0 bajtov odoslaných.`,
+    batchSampleLoaded: "✓ 10 vzorových faktúr spracovaných lokálne — pripravené pre Excel / ZIP.",
+    verifyingCredit: "Overujem 1 exportný kredit...",
+    checkingBatchCredits: (n) => `Overujem ${n} dávkových kreditov...`,
+    generatingPdf: "Lokálne generovanie A4 PDF...",
+    pdfFailed: "Lokálne generovanie PDF zlyhalo.",
+    xmlSaved: (f) => `✓ Extrahované XML uložené lokálne: ${f}`,
+    buildingZip: (n) => `Lokálne vytváranie ${n} čistých premenovaných A4 PDF...`,
+    batchExported: (n, k) => `✓ Lokálne exportovaných ${n} faktúr (${k}).`,
+    batchFailed: "Chyba počas hromadného exportu v prehliadači.",
+    creditVerifyFailed: "Kredity sa teraz nepodarilo overiť. Skúste to znova.",
+    needsCredits: (n) => `Vyžaduje ${n} kredit(ov). Odomknite jednorazový balík od $19.`,
+    defaultPaywall: "Čisté A4 PDF / Hromadný export bez vodoznaku",
+  },
+};
+
 export function EuInvoiceViewerWorkbench({
   locale = "en",
   defaultFormat,
@@ -959,6 +1251,7 @@ export function EuInvoiceViewerWorkbench({
   labels,
 }: Props) {
   const ui = { ...LOCALE_UI[locale], ...(labels || {}) };
+  const rt = VIEWER_RUNTIME_MSGS[locale] || VIEWER_RUNTIME_MSGS.en;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<"single" | "batch">(defaultTab);
   const [invoices, setInvoices] = useState<ParsedEuInvoice[]>([]);
@@ -969,7 +1262,7 @@ export function EuInvoiceViewerWorkbench({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err" | "paywall"; text: string } | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [paywallLabel, setPaywallLabel] = useState("Clean A4 Compliance PDF & Batch Accounting Export");
+  const [paywallLabel, setPaywallLabel] = useState(rt.defaultPaywall);
   const draftKey = `dc_viewer_draft_${pageSlug}`;
   const draftHydrated = useRef(false);
 
@@ -1076,7 +1369,7 @@ export function EuInvoiceViewerWorkbench({
     const arr = Array.from(fileList);
     if (arr.length === 0) return;
     setStatusMsg(null);
-    setBusyMsg(`Parsing ${arr.length} file(s) locally...`);
+    setBusyMsg(rt.parsingFiles(arr.length));
     const parsed: ParsedEuInvoice[] = [];
     const errors: string[] = [];
 
@@ -1098,13 +1391,13 @@ export function EuInvoiceViewerWorkbench({
         kind: errors.length ? "err" : "ok",
         text:
           errors.length > 0
-            ? `${parsed.length} OK · ${errors.length} skipped: ${errors[0]}`
-            : `✓ ${parsed.length} file(s) parsed 100% locally (0 bytes uploaded).`,
+            ? rt.parsedPartial(parsed.length, errors.length, errors[0])
+            : rt.parsedOk(parsed.length),
       });
     } else if (errors.length > 0) {
       setStatusMsg({ kind: "err", text: errors[0] });
     }
-  }, []);
+  }, [rt]);
 
   const loadSingleSample = useCallback(() => {
     const sample = getSampleXmlByFormat(defaultFormat, "09");
@@ -1115,8 +1408,8 @@ export function EuInvoiceViewerWorkbench({
     setInvoices([parsed]);
     setSelectedId(parsed.id);
     setActiveTab("single");
-    setStatusMsg({ kind: "ok", text: `✓ ${parsed.formatLabel} (#${parsed.invoiceNumber}) — 0 bytes uploaded.` });
-  }, [defaultFormat]);
+    setStatusMsg({ kind: "ok", text: rt.sampleLoaded(parsed.formatLabel, parsed.invoiceNumber) });
+  }, [defaultFormat, rt]);
 
   const loadBatchSample = useCallback(() => {
     const formats: EuInvoiceFormat[] = [
@@ -1141,8 +1434,8 @@ export function EuInvoiceViewerWorkbench({
     setInvoices(batch);
     setSelectedId(batch[0].id);
     setActiveTab("batch");
-    setStatusMsg({ kind: "ok", text: `✓ 10 sample invoices parsed locally — ready for Excel / DATEV / FEC / ZIP.` });
-  }, [defaultFormat]);
+    setStatusMsg({ kind: "ok", text: rt.batchSampleLoaded });
+  }, [defaultFormat, rt]);
 
   const consumeCredits = async (amount: number, reason: string, label?: string): Promise<boolean> => {
     try {
@@ -1169,11 +1462,11 @@ export function EuInvoiceViewerWorkbench({
         error?: string;
       };
       if (res.status === 402 || !res.ok || !data.ok) {
-        setPaywallLabel(label || "Clean Unwatermarked PDF / Batch Export");
+        setPaywallLabel(label || rt.defaultPaywall);
         setPaywallOpen(true);
         setStatusMsg({
           kind: "paywall",
-          text: data.error || `Needs ${amount} credit(s). Unlock a permanent one-time pack starting at $19 to continue.`,
+          text: data.error || rt.needsCredits(amount),
         });
         return false;
       }
@@ -1184,7 +1477,7 @@ export function EuInvoiceViewerWorkbench({
       );
       return true;
     } catch {
-      setStatusMsg({ kind: "err", text: "Unable to verify credits right now. Please try again." });
+      setStatusMsg({ kind: "err", text: rt.creditVerifyFailed });
       return false;
     }
   };
@@ -1193,18 +1486,18 @@ export function EuInvoiceViewerWorkbench({
     if (!selectedInvoice) return;
     setStatusMsg(null);
     if (clean) {
-      setBusyMsg("Verifying 1 export credit...");
+      setBusyMsg(rt.verifyingCredit);
       const ok = await consumeCredits(
         1,
         `viewer_clean_pdf_${pageSlug}`,
-        `Clean Unwatermarked A4 PDF (${selectedInvoice.invoiceNumber})`
+        `${ui.btnCleanPdf} (${selectedInvoice.invoiceNumber})`
       );
       if (!ok) {
         setBusyMsg(null);
         return;
       }
     }
-    setBusyMsg("Generating A4 PDF locally...");
+    setBusyMsg(rt.generatingPdf);
     try {
       const payload = parsedInvoiceToDocumentPayload(selectedInvoice);
       const { pdfBytes } = await buildCompliancePdf(payload, { watermarked: !clean });
@@ -1214,7 +1507,7 @@ export function EuInvoiceViewerWorkbench({
       if (!clean) trackFunnelEvent("preview_generated", { mode: "eu-viewer-draft", page: pageSlug });
       setStatusMsg({ kind: "ok", text: `✓ ${fname}` });
     } catch {
-      setStatusMsg({ kind: "err", text: "Local PDF generation failed." });
+      setStatusMsg({ kind: "err", text: rt.pdfFailed });
     } finally {
       setBusyMsg(null);
     }
@@ -1223,17 +1516,17 @@ export function EuInvoiceViewerWorkbench({
   const handleDownloadExtractedXml = async () => {
     if (!selectedInvoice) return;
     setStatusMsg(null);
-    setBusyMsg("Verifying 1 export credit...");
+    setBusyMsg(rt.verifyingCredit);
     const ok = await consumeCredits(
       1,
       `viewer_extract_xml_${pageSlug}`,
-      `Extracted Raw E-Invoice XML (${selectedInvoice.invoiceNumber}.xml)`
+      `${ui.btnDownloadXml} (${selectedInvoice.invoiceNumber}.xml)`
     );
     setBusyMsg(null);
     if (!ok) return;
     const fname = `${selectedInvoice.issueDate}_${safeFileSegment(selectedInvoice.invoiceNumber)}.xml`;
     triggerDownload(new Blob([selectedInvoice.rawXml], { type: "application/xml;charset=utf-8" }), fname);
-    setStatusMsg({ kind: "ok", text: `✓ Extracted XML saved locally: ${fname}` });
+    setStatusMsg({ kind: "ok", text: rt.xmlSaved(fname) });
   };
 
   const batchCreditCost = invoices.length > 25 ? 4 : 2;
@@ -1241,11 +1534,11 @@ export function EuInvoiceViewerWorkbench({
   const handleBatchExport = async (kind: "excel" | "csv" | "datev" | "fec" | "zip") => {
     if (invoices.length === 0) return;
     setStatusMsg(null);
-    setBusyMsg(`Checking ${batchCreditCost} batch credits...`);
+    setBusyMsg(rt.checkingBatchCredits(batchCreditCost));
     const ok = await consumeCredits(
       batchCreditCost,
       `viewer_batch_${kind}_${pageSlug}`,
-      `Batch ${kind.toUpperCase()} Export (${invoices.length} invoices)`
+      `${ui.batchBarTitle} · ${kind.toUpperCase()} (${invoices.length})`
     );
     if (!ok) {
       setBusyMsg(null);
@@ -1263,7 +1556,7 @@ export function EuInvoiceViewerWorkbench({
       } else if (kind === "fec") {
         triggerDownload(new Blob([buildFrenchFecTxt(invoices)], { type: "text/plain;charset=utf-8" }), `FEC_DocCraftly_${stamp}.txt`);
       } else if (kind === "zip") {
-        setBusyMsg(`Building ${invoices.length} clean renamed A4 PDFs locally...`);
+        setBusyMsg(rt.buildingZip(invoices.length));
         const files: Array<{ name: string; bytes: Uint8Array }> = [];
         for (let i = 0; i < invoices.length; i++) {
           const inv = invoices[i];
@@ -1274,9 +1567,9 @@ export function EuInvoiceViewerWorkbench({
         const zipBytes = buildZipArchive(files);
         triggerDownload(new Blob([zipBytes.slice().buffer], { type: "application/zip" }), `doccraftly-invoices-${stamp}.zip`);
       }
-      setStatusMsg({ kind: "ok", text: `✓ Exported ${invoices.length} invoice(s) locally (${kind.toUpperCase()}).` });
+      setStatusMsg({ kind: "ok", text: rt.batchExported(invoices.length, kind.toUpperCase()) });
     } catch {
-      setStatusMsg({ kind: "err", text: "Batch export encountered an error in the browser." });
+      setStatusMsg({ kind: "err", text: rt.batchFailed });
     } finally {
       setBusyMsg(null);
     }

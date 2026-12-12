@@ -5,11 +5,40 @@ export const metadata: Metadata = {
   title: `Cookie Policy | ${SITE_NAME}`,
   description: `Cookie usage on ${SITE_NAME} (doccraftly.org) — strictly necessary authentication cookies only.`,
   alternates: { canonical: absoluteUrl("/cookie-policy") },
+  openGraph: {
+    url: absoluteUrl("/cookie-policy"),
+    title: `Cookie Policy | ${SITE_NAME}`,
+    description: `Strictly necessary authentication cookie and local draft storage policy for ${SITE_NAME}.`,
+    images: [{ url: absoluteUrl("/og/cookie-policy.png"), width: 1200, height: 630, alt: "DocCraftly Cookie Policy" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: [absoluteUrl("/og/cookie-policy.png")],
+  },
 };
 
 export default function CookiePolicyPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        name: `Cookie Policy | ${SITE_NAME}`,
+        url: absoluteUrl("/cookie-policy"),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: SITE_NAME, item: absoluteUrl("/") },
+          { "@type": "ListItem", position: 2, name: "Cookie Policy", item: absoluteUrl("/cookie-policy") },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="dc-container">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="dc-prose">
         <h1>Cookie Policy</h1>
         <p><strong>Effective Date:</strong> December 9, 2026 · <strong>Service:</strong> {SITE_NAME} (doccraftly.org)</p>

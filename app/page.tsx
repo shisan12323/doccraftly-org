@@ -9,7 +9,7 @@ import { LOCALE_MAP, NON_DEFAULT_LOCALES } from "@/lib/i18n";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: `${SITE_NAME} — EU EN 16931 E-Invoice, ZUGFeRD 2.3, XRechnung & Japan Invoice Workbench`,
+  title: `${SITE_NAME} — EU EN 16931, ZUGFeRD 2.3 & XRechnung Workbench`,
   description:
     "Create valid ZUGFeRD 2.3, XRechnung 3.0, and Factur-X PDF/A-3 e-invoices with embedded EN 16931 CII XML, scannable EPC GiroCode SEPA QR, Japan Qualified Invoices, and Export Packing Lists.",
   alternates: {

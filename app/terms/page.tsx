@@ -5,11 +5,40 @@ export const metadata: Metadata = {
   title: `Terms of Service | ${SITE_NAME}`,
   description: `Terms governing use of ${SITE_NAME} (doccraftly.org) compliance invoice tools, one-time credit packs, and cloud archiving.`,
   alternates: { canonical: absoluteUrl("/terms") },
+  openGraph: {
+    url: absoluteUrl("/terms"),
+    title: `Terms of Service | ${SITE_NAME}`,
+    description: `Commercial usage and one-time credit pack terms for ${SITE_NAME}.`,
+    images: [{ url: absoluteUrl("/og/terms.png"), width: 1200, height: 630, alt: "DocCraftly Terms of Service" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: [absoluteUrl("/og/terms.png")],
+  },
 };
 
 export default function TermsPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        name: `Terms of Service | ${SITE_NAME}`,
+        url: absoluteUrl("/terms"),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: SITE_NAME, item: absoluteUrl("/") },
+          { "@type": "ListItem", position: 2, name: "Terms of Service", item: absoluteUrl("/terms") },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="dc-container">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="dc-prose">
         <h1>Terms of Service</h1>
         <p><strong>Effective Date:</strong> December 9, 2026 · <strong>Service:</strong> {SITE_NAME} (doccraftly.org)</p>

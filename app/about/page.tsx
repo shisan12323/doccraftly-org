@@ -20,8 +20,29 @@ export const metadata: Metadata = {
 };
 
 export default function AboutPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "AboutPage",
+        name: `About ${SITE_NAME}`,
+        url: absoluteUrl("/about"),
+        description:
+          "Browser-native compliance invoicing for EU EN 16931, ZUGFeRD 2.3, XRechnung, Japan Qualified Invoices, and global export documents.",
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: SITE_NAME, item: absoluteUrl("/") },
+          { "@type": "ListItem", position: 2, name: "About", item: absoluteUrl("/about") },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="dc-container">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="dc-prose">
         <span className="dc-badge dc-badge-cobalt">About {SITE_NAME}</span>
         <h1>Built for Real Statutory Invoicing Mandates</h1>

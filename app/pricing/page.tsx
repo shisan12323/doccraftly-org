@@ -22,8 +22,41 @@ export const metadata: Metadata = {
 };
 
 export default function PricingPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        name: `One-Time Credit Packs & Pricing | ${SITE_NAME}`,
+        url: absoluteUrl("/pricing"),
+        description:
+          "Permanent one-time credit packs starting at $19 for clean unwatermarked PDF/A-3 + EN 16931 XML exports.",
+        mainEntity: {
+          "@type": "OfferCatalog",
+          name: `${SITE_NAME} Credit Packs`,
+          itemListElement: CREDIT_PACKS.map((p) => ({
+            "@type": "Offer",
+            name: `${p.name} (${p.credits} Credits)`,
+            price: String(p.priceUsd),
+            priceCurrency: "USD",
+            availability: "https://schema.org/InStock",
+            url: absoluteUrl("/pricing"),
+          })),
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: SITE_NAME, item: absoluteUrl("/") },
+          { "@type": "ListItem", position: 2, name: "Pricing", item: absoluteUrl("/pricing") },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="dc-container">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="dc-hero">
         <div className="dc-hero-badge">One-Time Buyout · Zero Subscriptions · 7-Day Money-Back Guarantee</div>
         <h1 className="dc-hero-title">One-Time Credit Packs for Clean Compliance Exports</h1>
