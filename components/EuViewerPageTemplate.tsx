@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, CheckCircle2, ShieldCheck } from "lucide-react";
 import { EuInvoiceViewerWorkbench } from "@/components/EuInvoiceViewerWorkbench";
+import { DirectCheckoutButton } from "@/components/PricingClient";
 import { SwissDeSingleWorkbench } from "@/components/SwissDeSingleWorkbench";
 import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credits";
@@ -701,7 +702,7 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
         />
       )}
 
-      <SaasConversionShowcase />
+      <SaasConversionShowcase locale={page.locale} standardBadge={page.badge} />
 
       {/* 6 Distinctly Ordered & Styled Core H2 Sections */}
       {orderedBody}
@@ -740,24 +741,12 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
                   <li key={f}>{f}</li>
                 ))}
               </ul>
-              <Link
-                href="/pricing"
-                style={{
-                  marginTop: "auto",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  minHeight: 44,
-                  borderRadius: 10,
-                  background: "#1d4ed8",
-                  color: "#fff",
-                  textDecoration: "none",
-                  fontWeight: 700,
-                  fontSize: "0.92rem",
-                }}
-              >
-                <span>{chrome.choosePackPrefix} {pack.name}</span>
-              </Link>
+              <DirectCheckoutButton
+                packId={pack.id}
+                priceUsd={pack.priceUsd}
+                label={`${chrome.choosePackPrefix} ${pack.name} ($${pack.priceUsd})`}
+                primary={pack.id === "business"}
+              />
             </article>
           ))}
         </div>

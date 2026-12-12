@@ -24,7 +24,7 @@ export interface DocRichContent {
   personasHeading: string;
   personas: Array<{ role: string; badge: string; scenario: string; outcome: string; takeaway: string }>;
   reviewsHeading: string;
-  reviews: Array<{ author: string; role: string; context: string; quote: string }>;
+  workflowSpecs: Array<{ role: string; context: string; summary: string }>;
   pricingHeading: string;
   pricingSub: string;
   faqHeading: string;
@@ -40,55 +40,52 @@ const CATEGORY_DATA: Record<
     subPhrase: string;
     longtailPhrase: string;
     personas: Array<{ role: string; badge: string; scenario: string; outcome: string; takeaway: string }>;
-    reviews: Array<{ author: string; role: string; context: string; quote: string }>;
+    workflowSpecs: Array<{ role: string; context: string; summary: string }>;
     boundaries: [string, string, string, string];
   }
 > = {
   "EU E-Invoice": {
-    scenePhrase: "German & French B2B E-Invoicing Mandate (2025–2027)",
+    scenePhrase: "European B2B E-Invoicing Mandates (2025–2027)",
     subPhrase: "EN 16931 PDF/A-3 & CII XML",
-    longtailPhrase: "ZUGFeRD 2.3 & XRechnung Compliance",
+    longtailPhrase: "ZUGFeRD 2.3, Factur-X & XRechnung Compliance",
     personas: [
       {
-        role: "Freelance Software Architect in Berlin",
+        role: "Freelance Software Architect in Germany",
         badge: "ZUGFeRD 2.3 / B2B",
-        scenario: "Enterprise German clients now require EN 16931 e-invoices instead of plain Word PDFs, and reject bills missing BT-31 or Leitweg-ID.",
-        outcome: "Pastes the email SOW into AI Smart Mode, runs the Pre-Flight Tax Audit to confirm zero conflicts, and downloads a hybrid PDF/A-3 with embedded factur-x.xml plus GiroCode QR.",
-        takeaway: "Gets paid faster via SEPA QR without purchasing heavyweight German ERP software.",
+        scenario: "Enterprise clients require EN 16931 e-invoices instead of plain Word PDFs, and reject bills missing BT-31 or Leitweg-ID.",
+        outcome: "Edits fields directly or pastes an SOW into AI Smart Mode, runs the Pre-Flight Tax Audit, and downloads a hybrid PDF/A-3 with embedded factur-x.xml plus GiroCode QR.",
+        takeaway: "Gets paid faster via SEPA QR without purchasing heavyweight ERP software.",
       },
       {
-        role: "French SME Finance Manager in Lyon",
+        role: "French SME Finance Manager",
         badge: "Factur-X / PDP Ready",
-        scenario: "Prepares structured Factur-X invoices for corporate procurement portals ahead of France's mandatory B2B e-invoicing rollout.",
-        outcome: "Generates clean UN/CEFACT CII XML embedded inside an archival PDF/A-3 and validates every mandatory BT field locally before sending.",
+        scenario: "Prepares structured Factur-X invoices for corporate procurement portals ahead of mandatory B2B e-invoicing rollouts.",
+        outcome: "Generates clean UN/CEFACT CII XML embedded inside an archival PDF/A-3 and validates mandatory BT fields locally before sending.",
         takeaway: "Keeps human-readable presentation and machine-readable XML synchronized in one file.",
       },
       {
         role: "Public-Sector Contractor (Bund / Länder)",
         badge: "XRechnung 3.0 XML",
         scenario: "Submits milestone bills to municipal portals requiring KoSIT XRechnung 3.0 XML carrying a valid Buyer Reference (Leitweg-ID).",
-        outcome: "Exports standalone XRechnung XML directly from Classic Manual Mode and verifies totals in the built-in browser validator.",
+        outcome: "Exports standalone XRechnung XML directly from Classic Editor and verifies totals in the built-in browser validator.",
         takeaway: "Eliminates portal rejection loops caused by mismatched VAT rounding.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Stefan M.",
-        role: "Independent DevOps Consultant, Hamburg",
-        context: "ZUGFeRD 2.3 + GiroCode SEPA QR",
-        quote: "My Steuerberater tested the embedded factur-x.xml straight in DATEV Unternehmen Online — zero schema errors on the first try.",
+        role: "European B2B Consultants & Agencies",
+        context: "ZUGFeRD 2.3 + EPC GiroCode SEPA QR",
+        summary: "Embeds valid UN/CEFACT CII factur-x.xml inside PDF/A-3 with scannable SEPA payment QR blocks.",
       },
       {
-        author: "Amélie L.",
-        role: "Operations Lead, Paris Agency",
-        context: "Factur-X EN 16931 Hybrid PDF",
-        quote: "Pasting our client quote into AI Smart Mode saved fifteen minutes of line-item entry, and the pre-flight audit caught a missing due date immediately.",
+        role: "Cross-Border EU Procurement Suppliers",
+        context: "EN 16931 Hybrid PDF & BT Field Checks",
+        summary: "Validates BT-1, BT-2, BT-9, and VAT IDs locally in your browser before exporting unwatermarked files.",
       },
       {
-        author: "Tobias K.",
-        role: "Electrical Contractor, Stuttgart",
-        context: "§19 UStG & XRechnung Validation",
-        quote: "The compliance audit flagged a VAT rate left over from an earlier draft and fixed it in one click before we sent the invoice.",
+        role: "Small-Business & Public-Sector Contractors",
+        context: "XRechnung 3.0 & §19 UStG Audit",
+        summary: "Flags conflicting tax rates and missing Leitweg-ID buyer references before submission.",
       },
     ],
     boundaries: [
@@ -104,14 +101,14 @@ const CATEGORY_DATA: Record<
     longtailPhrase: "適格請求書 & 領収書 Compliance",
     personas: [
       {
-        role: "Tokyo Design Studio Founder",
+        role: "Japan Design & Advisory Studio",
         badge: "適格請求書 (T-Number)",
         scenario: "Corporate Japanese clients require verified T+13 registration numbers and separate 10% standard consumption tax summaries to claim input tax credits.",
-        outcome: "Enters the T-number once, validates format compliance via AI Audit, and exports crisp bilingual Japanese/English qualified invoice PDFs.",
+        outcome: "Enters the T-number once, validates format compliance locally, and exports crisp bilingual Japanese/English qualified invoice PDFs.",
         takeaway: "Prevents accounting departments from holding back month-end wire transfers.",
       },
       {
-        role: "Specialty Food Wholesaler in Osaka",
+        role: "Specialty Food Wholesaler in Japan",
         badge: "Mixed 8% / 10% Tax Buckets",
         scenario: "Sells packaged food items taxed at the 8% reduced rate alongside 10% delivery and packaging services on the same monthly statement.",
         outcome: "Assigns 8% and 10% tax rates per line item so DocCraftly prints separated tax bases and consumption tax totals automatically.",
@@ -125,24 +122,21 @@ const CATEGORY_DATA: Record<
         takeaway: "Replaces hand-written carbon receipt books with clean digital PDFs.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Yuki S.",
-        role: "Creative Director, Tokyo",
-        context: "Qualified Invoice (適格請求書)",
-        quote: "The 8% and 10% tax bucket math plus T-number check saved us from fixing spreadsheet templates every month.",
+        role: "Japan B2B Freelancers & Studios",
+        context: "Qualified Invoice (適格請求書 · T+13)",
+        summary: "Validates T+13 digit registration syntax and splits 8% reduced vs. 10% standard consumption tax totals automatically.",
       },
       {
-        author: "Ryohei N.",
-        role: "Specialty Coffee Distributor",
-        context: "Mixed-rate B2B billing",
-        quote: "Being able to paste an email order into AI Smart Mode and get a clean Japanese qualified invoice ready in seconds is huge for a small team.",
+        role: "Wholesale & E-Commerce Distributors",
+        context: "Mixed-Rate 8%/10% Consumption Tax",
+        summary: "Formats itemized tax bases and bilingual descriptions cleanly onto A4 PDFs ready for corporate AP teams.",
       },
       {
-        author: "Mina K.",
-        role: "Freelance UX Researcher",
-        context: "Monthly 領収書 & Pay Slips",
-        quote: "Clean typography, mobile friendly, and one-time credit packs mean I don't pay another monthly accounting subscription.",
+        role: "Independent Trainers & Service Providers",
+        context: "Monthly 領収書 & Qualified Receipts",
+        summary: "Produces clean digital receipts on desktop or mobile with permanent one-time credits from $19.",
       },
     ],
     boundaries: [
@@ -168,35 +162,32 @@ const CATEGORY_DATA: Record<
         role: "Small-Batch Apparel Exporter",
         badge: "Export Packing List",
         scenario: "Prepares synchronized Packing Lists and Proforma Invoices for overseas boutique buyers prior to wire deposit.",
-        outcome: "Generates clean matched invoice and packing PDFs and archives both inside the R2 Cloud Library for repeat seasonal shipments.",
+        outcome: "Generates clean matched invoice and packing PDFs and archives both inside the Cloud Library for repeat seasonal shipments.",
         takeaway: "Keeps buyer quotes, proformas, and final customs paperwork aligned.",
       },
       {
         role: "B2B Industrial Parts Supplier",
         badge: "Purchase Orders & Delivery Notes",
-        scenario: "Issues formal Purchase Orders and Lieferschein delivery slips across European and North American sub-contractors.",
-        outcome: "Uses AI Smart Mode to pull line items from supplier emails and exports print-ready PDF packs in one session.",
+        scenario: "Issues formal Purchase Orders and delivery slips across European and North American sub-contractors.",
+        outcome: "Uses the Direct Editor or AI quote extractor to export print-ready customs and warehouse PDF packs in one session.",
         takeaway: "Standardizes trade paperwork across every warehouse clerk.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Henrik B.",
-        role: "Supply Chain Lead, Gothenburg",
-        context: "Commercial Invoice + Packing List",
-        quote: "Our customs broker specifically complimented how clean the Incoterms, origin codes, and totals layout were compared to our old Excel sheet.",
+        role: "International E-Commerce & Freight Shippers",
+        context: "Commercial Invoice + HS Codes + Incoterms",
+        summary: "Structures FOB/CIF/DDP Incoterms, origin codes, and unit valuations clearly for DHL, FedEx, and customs brokers.",
       },
       {
-        author: "Grace W.",
-        role: "Export Coordinator, Shenzhen",
-        context: "Proforma & FOB Shipping Docs",
-        quote: "Pasting a WhatsApp order breakdown into AI Smart Mode and exporting a crisp USD Commercial Invoice took under a minute.",
+        role: "Export Coordinators & Manufacturers",
+        context: "Proforma Invoices & Packing Lists",
+        summary: "Keeps carton counts, weights, and commercial invoice totals synchronized across multi-currency exports.",
       },
       {
-        author: "Carlos M.",
-        role: "Procurement Manager, Madrid",
-        context: "Purchase Orders & Delivery Notes",
-        quote: "Zero subscription traps — we bought a Business Pack once and still have credits left six months later.",
+        role: "B2B Procurement & Warehouse Teams",
+        context: "Purchase Orders & Delivery Slips",
+        summary: "Generates unwatermarked archival PDFs locally with zero recurring software lock-in.",
       },
     ],
     boundaries: [
@@ -233,85 +224,79 @@ const CATEGORY_DATA: Record<
         takeaway: "Projects enterprise professionalism even for a solo tradesperson.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Jonas F.",
-        role: "Studio Owner, Munich",
-        context: "Itemized Lohnabrechnung & Receipts",
-        quote: "Clear gross-to-net layout without bloated HR software pricing. Works right from my phone when needed.",
+        role: "Micro-Business & Studio Operators",
+        context: "Itemized Gross-to-Net Payslips",
+        summary: "Calculates gross earnings, deductions, and net payable cleanly without bloated HR software subscriptions.",
       },
       {
-        author: "Claire T.",
-        role: "Property Manager",
-        context: "Monthly Rent Receipts",
-        quote: "Clean typography, zero watermarks with our starter credit pack, and cloud archive saves me retyping tenant addresses.",
+        role: "Independent Landlords & Property Managers",
+        context: "Monthly Rent & Security Deposit Receipts",
+        summary: "Produces crisp signed-ready PDFs with saved tenant presets and automatic draft persistence.",
       },
       {
-        author: "Kenji H.",
-        role: "IT Contractor",
-        context: "Client Reimbursement Receipts",
-        quote: "The AI Smart Mode lets me paste a quick note of expenses and turns it into a formatted receipt immediately.",
+        role: "Contractors & On-Site Service Teams",
+        context: "Client Reimbursement & Payment Receipts",
+        summary: "Edits line items cleanly on desktop or mobile and exports clean archival PDFs in seconds.",
       },
     ],
     boundaries: [
       "Formats transparent payslips and payment receipts from the figures you enter; does not compute statutory social-security brackets or submit payroll tax filings to authorities.",
-      "Employers must verify local statutory payroll deductions (Lohnsteuer, NIC, FICA, Shakai Hoken) via a certified payroll accountant.",
+      "Employers must verify local statutory payroll deductions via a certified payroll accountant.",
       "Does not process live credit-card or bank settlements on behalf of your customers.",
       "Always archive signed copies in accordance with local labor and tax retention laws.",
     ],
   },
   "Global VAT": {
-    scenePhrase: "UK VAT, Spain VeriFactu, Reverse-Charge & Consulting Billing",
-    subPhrase: "Cross-Border VAT & Reverse-Charge Invoicing",
-    longtailPhrase: "Multi-Currency B2B Service Invoicing",
+    scenePhrase: "Regional Tax, GST, VAT, 1099 & Cross-Border B2B Invoicing",
+    subPhrase: "Regional Tax & Cross-Border B2B Invoicing",
+    longtailPhrase: "Multi-Currency Statutory Invoicing",
     personas: [
       {
-        role: "UK Limited Company Consultant",
-        badge: "UK VAT Invoice",
-        scenario: "Bills domestic UK clients at 20% standard VAT and EU/US SaaS clients under 0% reverse-charge rules.",
-        outcome: "Switches tax rates and currency symbols in one click while keeping VAT registration IDs and payment terms crystal clear.",
-        takeaway: "Keeps quarterly Making Tax Digital (MTD) bookkeeping clean.",
+        role: "Regional B2B Consultant & Agency",
+        badge: "Statutory Tax & Multi-Currency",
+        scenario: "Bills domestic clients under local VAT/GST rules and international clients under 0% export or reverse-charge rules.",
+        outcome: "Configures exact regional tax rates, tax registration numbers, and currency symbols in one clean workbench with automatic net/tax/gross math.",
+        takeaway: "Keeps quarterly tax filings and client accounts payable audit-ready.",
       },
       {
-        role: "B2B SaaS Founder Selling Across EU",
-        badge: "VAT Reverse Charge",
-        scenario: "Enterprise European subscribers ask for formal PDF invoices showing both Seller and Buyer VAT IDs plus reverse-charge wording.",
-        outcome: "Generates clean multi-currency B2B invoices with automatic net/tax/gross math reconciliation.",
-        takeaway: "Eliminates manual Stripe invoice edits for procurement teams.",
+        role: "Cross-Border SaaS & Services Provider",
+        badge: "B2B Tax ID & Compliance Ready",
+        scenario: "Enterprise procurement teams request formal invoices showing verified Seller and Buyer tax IDs, exact references, and structured payment terms.",
+        outcome: "Generates crisp PDFs (plus regional QR or XML where applicable) locally in the browser with zero ERP overhead.",
+        takeaway: "Eliminates manual invoice corrections and payment holds from corporate AP desks.",
       },
       {
-        role: "Independent Construction / Retainer Agency",
-        badge: "Progress & Retainer Billing",
-        scenario: "Issues staged milestone invoices and monthly retainers with clear payment notes and itemized deliverables.",
-        outcome: "Drafts bills in seconds by pasting project milestones into AI Smart Mode and exporting archival PDFs.",
-        takeaway: "Keeps project billing consistent from kickoff to final sign-off.",
+        role: "Independent Contractor & Retainer Firm",
+        badge: "Milestone & Contractor Statements",
+        scenario: "Issues staged milestone invoices, monthly retainers, or annual contractor statements with clear line-item totals.",
+        outcome: "Edits pre-loaded regional templates in seconds with auto-saved browser drafts and permanent one-time credits from $19.",
+        takeaway: "Keeps client billing fast and consistent without recurring SaaS subscriptions.",
       },
     ],
-    reviews: [
+    workflowSpecs: [
       {
-        author: "Oliver P.",
-        role: "Director, London Digital Ltd",
-        context: "UK VAT & EU Reverse Charge",
-        quote: "Handles GBP and EUR reverse-charge wording cleanly without forcing us onto an expensive monthly invoicing suite.",
+        role: "Domestic & Cross-Border B2B Firms",
+        context: "Multi-Currency Tax & ID Formatting",
+        summary: "Computes exact local VAT/GST/sales tax lines and formats statutory tax registration blocks cleanly.",
       },
       {
-        author: "Marta G.",
-        role: "Freelance Product Strategist, Barcelona",
-        context: "Spain Factura & EU B2B",
-        quote: "AI Smart Mode pulls my client's tax details from email threads accurately, and Classic Mode lets me double-check every line.",
+        role: "Independent Contractors & Agencies",
+        context: "Direct Form + Auto-Saved Local Drafts",
+        summary: "Eliminates repetitive spreadsheet formatting and catches missing dates, tax IDs, or rounding errors before export.",
       },
       {
-        author: "Lucas A.",
-        role: "Software Consultant, São Paulo",
-        context: "International USD & BRL Recibos",
-        quote: "Clean bilingual-friendly layout, fast mobile editing, and transparent one-time credit pricing.",
+        role: "Finance & Bookkeeping Teams",
+        context: "Clean Archival PDF + Optional XML/QR",
+        summary: "Exports press-ready A4/Letter PDFs locally with zero third-party cloud retention of client financials.",
       },
     ],
     boundaries: [
-      "Produces structured VAT and B2B invoices; does not directly transmit live VeriFactu hashes to Spanish AEAT servers or MTD returns to HMRC.",
-      "Always verify whether a cross-border supply qualifies for 0% reverse charge or requires local VAT registration.",
-      "Does not perform live EU VIES VAT-number database lookups; verify your buyer's VAT ID before issuing 0% B2B bills.",
-      "Store exported PDFs in your statutory accounting ledger for audit retention.",
+      "Produces structured statutory invoices and contractor statements; does not directly transmit live e-invoicing payloads to national tax portals (e.g., IRS FIRE, ZATCA Fatoora, IRAS Peppol, FTA UAE, HMRC MTD, or AEAT).",
+      "Always verify whether a cross-border supply qualifies for 0% export/reverse charge or requires local VAT/GST registration.",
+      "Does not perform live government tax-ID registry lookups; confirm buyer tax IDs before issuing formal bills.",
+      "Store exported PDFs and structured files in your statutory accounting archive for audit retention.",
     ],
   },
 };
@@ -322,43 +307,130 @@ export function getDocRichContent(tpl: DocTemplateDefinition, index: number): Do
   const layoutVariant = (index % 5) as 0 | 1 | 2 | 3 | 4;
   const currency = tpl.preset.currency || "EUR";
 
+  const isEuMode = tpl.mode === "eu-einvoice" && tpl.category === "EU E-Invoice";
+  const isJapan = tpl.category === "Japan Invoice" || tpl.mode === "japan-invoice";
+  const isSwiss = tpl.slug === "swiss-qr-bill-rechnung-iso-20022";
+  const isZatca = tpl.slug === "saudi-zatca-fatoora-einvoice-template";
+  const isUs1099 = tpl.slug === "us-contractor-1099-nec-invoice-w9";
+
+  const machineOutputLabel = isSwiss
+    ? "A4 Swiss QR-Bill PDF + Vector QR SVG"
+    : isZatca
+      ? "A4 ZATCA TLV QR PDF + Vector QR SVG"
+      : isEuMode
+        ? "PDF/A-3 + EN 16931 CII XML"
+        : isUs1099
+          ? "IRS-Style 1099-NEC Summary PDF"
+          : "Archival A4/Letter PDF + Batch ZIP";
+
+  const validationLabel = isSwiss
+    ? "SIX ISO 20022 SPC v0200 + CH/LI IBAN"
+    : isZatca
+      ? "ZATCA Base64 TLV QR + 15-Digit VAT"
+      : isUs1099
+        ? "9-Digit EIN/TIN Format + Box 1 Math"
+        : isJapan
+          ? "NTA T+13 Pattern + 8%/10% Tax Split"
+          : isEuMode
+            ? "EPC GiroCode QR + EN 16931 BT Audit"
+            : `${tpl.standard} Math & Field Audit`;
+
+  const secondBadge = isSwiss
+    ? "Live SIX ISO 20022 Swiss Cross QR"
+    : isZatca
+      ? "Live ZATCA Phase-1 Base64 TLV QR"
+      : isUs1099
+        ? "Box 1 NEC Math & 9-Digit TIN Check"
+        : isEuMode
+          ? "Real pdf-lib PDF/A-3 + CII XML"
+          : "Instant 300 DPI Archival PDF Export";
+
   const extraFaqs = [
     {
-      question: `How does AI Smart Mode work alongside Classic Manual Mode for ${coreKeyword}?`,
-      answer: `In AI Smart Mode, paste any client email, WhatsApp quote, or old invoice text to auto-populate seller/buyer fields, VAT IDs, IBAN, and line items, then run the Pre-Flight Tax Compliance Auditor to catch errors like §19 UStG VAT conflicts. Switch to Classic Manual Mode anytime to edit every field, toggle XML inspection, or adjust GiroCode QR settings manually.`,
+      question: `How does the Direct Editor work alongside AI Smart Mode for ${coreKeyword}?`,
+      answer: `Open the Direct Editor immediately to edit pre-loaded ${tpl.standard} fields, tax rates, and line items with live preview, or switch to AI Smart Mode to paste a client email or quote and extract structured fields automatically. Every edit auto-saves locally in your browser.`,
     },
     {
-      question: `Do I need a monthly subscription to export unwatermarked ${coreKeyword} files?`,
-      answer: `No. DocCraftly uses transparent one-time credit packs starting at $19 for 25 clean exports (credits never expire). You can test live calculation, inspect the EN 16931 CII XML, and run the built-in browser validator completely free.`,
+      question: `Do I need a monthly subscription to export clean ${coreKeyword} files?`,
+      answer: `No. DocCraftly uses permanent one-time credit packs starting at $19 for 25 clean unwatermarked exports (credits never expire). Live calculation, field checks, and watermarked draft PDFs are free with zero signup.`,
     },
   ];
 
   const allFaqs = [...tpl.faqs, ...extraFaqs].slice(0, 6);
+
+  const regionalWorkflowSpecs = isEuMode || isJapan || tpl.category === "Export & Trade" || tpl.category === "Receipts & Payroll"
+    ? cat.workflowSpecs
+    : [
+        {
+          role: `${tpl.region} Businesses & Consultants`,
+          context: `${tpl.standard} (${currency})`,
+          summary: `Pre-loads ${tpl.region} tax fields, statutory identifiers, and ${currency} line-item math directly in the browser.`,
+        },
+        cat.workflowSpecs[1],
+        cat.workflowSpecs[2],
+      ];
+
+  const regionalStep2Detail = isSwiss
+    ? "Verify your 21-character CH/LI IBAN, CHE-UID MWST number, and 8.1% VAT math while watching the official SIX ISO 20022 Swiss Cross QR sync live."
+    : isZatca
+      ? "Verify your 15-digit Saudi VAT number, 15% tax totals, and real-time ZATCA Base64 TLV QR payload before exporting."
+      : isUs1099
+        ? "Confirm Payer EIN, Recipient TIN/SSN formatting, and Box 1 nonemployee compensation totals before generating your clean statement PDF."
+        : isJapan
+          ? "Verify your NTA T+13 registration number and separated 8% / 10% consumption tax buckets before exporting."
+          : isEuMode
+            ? "Verify mandatory EN 16931 identifiers (BT-1, BT-2, VAT ID, SEPA IBAN, or Leitweg-ID) and catch §19 UStG or due-date issues with 1-click fixes."
+            : `Verify mandatory ${tpl.standard} tax IDs, issue/due dates, currency (${currency}), and net-to-gross line totals before exporting.`;
+
+  const regionalStep3Detail = isSwiss
+    ? "Download a free watermarked draft PDF to test-scan the Swiss QR-Bill, or unlock clean A4 QR-Bill PDFs and pure vector QR SVG with 1 credit."
+    : isZatca
+      ? "Download a free watermarked draft PDF to scan the ZATCA TLV QR code, or unlock clean A4 PDFs and vector QR SVG with 1 credit."
+      : isEuMode
+        ? "Download a free watermarked draft PDF, or unlock clean PDF/A-3 with embedded EN 16931 factur-x.xml, standalone XML, or ZIP packages with 1 credit."
+        : `Download a free watermarked draft PDF to inspect layout, or unlock clean unwatermarked ${tpl.region} PDFs and batch ZIP exports with permanent credits from $19.`;
+
+  const regionalCapabilities: [string, string, string, string, string, string] = [
+    `Generate authentic ${tpl.standard} documents with automatic net, multi-rate tax, and gross total calculation in ${currency}.`,
+    isEuMode
+      ? "Embed real UN/CEFACT Cross-Industry Invoice (factur-x.xml) attachments inside pdf-lib PDF/A-3 containers."
+      : isSwiss
+        ? "Synthesize live scannable SIX ISO 20022 SPC v0200 Swiss QR-Bill codes with the official Swiss Cross emblem."
+        : isZatca
+          ? "Encode live ZATCA Phase-1 5-Tag Base64 TLV QR codes synced with your VAT total and timestamp."
+          : `Format clean ${tpl.region} statutory tax blocks, registration numbers, and payment references with zero spreadsheet errors.`,
+    isEuMode
+      ? "Render scannable EPC069-12 GiroCode QR blocks so European buyers settle SEPA wire transfers with zero typing errors."
+      : `Preview live ${currency} calculations and print-ready A4/Letter formatting in real time as you type.`,
+    "Extract structured invoice fields from raw client emails or quotes via AI Smart Mode in seconds.",
+    `Run local pre-flight compliance checks tailored to ${tpl.standard} before sending to clients or accountants.`,
+    "Export clean unwatermarked PDFs, structured companions, or save reusable templates to your private Cloud Library.",
+  ];
 
   return {
     layoutVariant,
     coreKeyword,
     trustBadges: [
       `${tpl.standard} Ready`,
-      "Real pdf-lib PDF/A-3 + CII XML",
-      "AI Quote Extractor + Tax Audit",
-      "One-Time Credit Packs (No Subscription)",
+      secondBadge,
+      "Direct Editor + AI Quote Extractor",
+      "One-Time Credit Packs From $19",
     ],
     whyHeading: `Why Businesses Use Our ${coreKeyword} Instead of Plain Word Templates`,
-    whyLead: `Plain Word and Excel templates break VAT rounding, omit mandatory ${tpl.standard} fields, and fail automated EU 2027 e-invoice and Japanese tax portal checks. DocCraftly builds machine-verified documents directly in your browser.`,
+    whyLead: `Plain Word and Excel templates break tax rounding, omit mandatory ${tpl.standard} identifiers, and trigger accounts-payable rejections across ${tpl.region}. DocCraftly builds spec-checked ${currency} documents directly in your browser.`,
     whyParagraphs: [
-      `Across ${cat.scenePhrase}, finance desks increasingly reject unstructured attachments that require manual re-keying. Our pre-configured ${coreKeyword} workbench pairs human-readable typography with real ${cat.subPhrase} logic — calculating net, tax buckets, and gross totals automatically.`,
-      `Start in AI Smart Mode to paste a messy email quote and run our Pre-Flight Compliance Auditor, or jump directly into Classic Manual Mode for full field-level control. Every PDF/A-3 container, embedded XML attachment, and scannable EPC GiroCode QR is synthesized cleanly without clunky desktop plugins.`,
+      `For ${tpl.region} billing teams, finance desks increasingly reject unstructured attachments that require manual re-keying. Our pre-configured ${coreKeyword} workbench pairs crisp ledger typography with ${tpl.standard} structure — calculating net, tax buckets, and gross totals automatically.`,
+      `Start directly in the Classic Editor for immediate field-level control, or switch to AI Smart Mode to paste a client quote and auto-fill line items. Every output (${machineOutputLabel}) runs locally in your browser with automatic draft persistence.`,
     ],
     specTitle: `${coreKeyword} Technical Specification`,
     specMetrics: [
       { label: "Compliance Standard", value: tpl.standard },
       { label: "Target Region & Currency", value: `${tpl.region} · ${currency}` },
-      { label: "Machine Output", value: tpl.mode === "eu-einvoice" ? "PDF/A-3 + EN 16931 XML" : "Archival PDF + Batch ZIP" },
-      { label: "Payment & Validation", value: tpl.mode === "eu-einvoice" ? "EPC GiroCode QR + BT Audit" : "Tax Math + AI Pre-Flight" },
+      { label: "Machine Output", value: machineOutputLabel },
+      { label: "Payment & Validation", value: validationLabel },
     ],
     visualsHeading: `${coreKeyword} Visual Examples & Compliance Structure`,
-    visualsIntro: `Inspect how DocCraftly renders the visual layout, underlying XML / tax breakdown, and 3-step settlement workflow for ${coreKeyword}.`,
+    visualsIntro: `Inspect how DocCraftly renders the visual layout, statutory tax breakdown, and 3-step export workflow for ${coreKeyword}.`,
     visuals: [
       {
         src: `/img-dc/${tpl.slug}/document.webp`,
@@ -368,63 +440,56 @@ export function getDocRichContent(tpl: DocTemplateDefinition, index: number): Do
       },
       {
         src: `/img-dc/${tpl.slug}/xml-audit.webp`,
-        title: `${cat.subPhrase} Schema & Audit Proof`,
-        caption: `Real UN/CEFACT CII XML node alignment and pre-flight validation checks (BT-1, BT-2, BT-31, BG-17).`,
-        alt: `${coreKeyword} EN 16931 XML and compliance validation audit view`,
+        title: `${tpl.standard} Field & Audit Proof`,
+        caption: `Structured ${tpl.region} metadata validation, tax math reconciliation, and pre-flight compliance checks.`,
+        alt: `${coreKeyword} compliance structure and pre-flight validation view`,
       },
       {
         src: `/img-dc/${tpl.slug}/girocode.webp`,
-        title: `3-Step AI Extraction & Settlement Flow`,
-        caption: `From raw client quote to audited PDF/A-3, XML, and scannable SEPA GiroCode transfer QR.`,
-        alt: `${coreKeyword} three-step workflow from AI quote extraction to settlement`,
+        title: `3-Step Live Edit & Clean Export Flow`,
+        caption: `From pre-loaded ${tpl.region} template to verified ${machineOutputLabel} in under 60 seconds.`,
+        alt: `${coreKeyword} three-step document generation workflow`,
       },
     ],
     stepsHeading: `How to Generate a Compliant ${coreKeyword} in 3 Steps`,
     steps: [
       {
         num: "01",
-        title: `Paste a Quote in AI Smart Mode or Edit in Classic Mode`,
-        detail: `Drop any client email or chat quote into the AI Smart Mode tab to extract seller/buyer details and line items automatically, or open Classic Manual Mode where the ${tpl.standard} fields are pre-configured.`,
+        title: `Edit Pre-Loaded ${tpl.standard} Fields or Paste a Quote`,
+        detail: `Customize seller/buyer details, tax IDs, and ${currency} line items directly in the live workbench above—or paste an email quote in AI Smart Mode to populate fields automatically.`,
       },
       {
         num: "02",
-        title: `Run the Pre-Flight Tax Compliance Auditor`,
-        detail: `Verify mandatory identifiers (BT-1, BT-2, VAT ID, SEPA IBAN, or Japan T+13 registration number) and resolve any §19 UStG or missing due-date warnings with 1-click auto-fixes.`,
+        title: `Verify ${tpl.region} Tax Math & Mandatory Identifiers`,
+        detail: regionalStep2Detail,
       },
       {
         num: "03",
-        title: `Export PDF/A-3, CII XML, ZIP Batch, or Cloud Archive`,
-        detail: `Download your clean unwatermarked PDF/A-3 with embedded EN 16931 XML and scannable GiroCode QR, or archive the document inside your private R2 Library for fast repeat billing.`,
+        title: `Export Clean ${machineOutputLabel}`,
+        detail: regionalStep3Detail,
       },
     ],
-    capabilitiesHeading: `What You Can Build & Verify with ${cat.subPhrase}`,
-    capabilities: [
-      `Generate authentic ${tpl.standard} documents with automatic net, multi-rate tax bucket, and gross total calculation.`,
-      `Embed real UN/CEFACT Cross-Industry Invoice (factur-x.xml) attachments inside pdf-lib PDF/A-3 containers.`,
-      `Render scannable EPC069-12 GiroCode QR blocks so European buyers settle SEPA wire transfers with zero typing errors.`,
-      `Extract structured invoice fields from raw emails or WhatsApp messages via AI Smart Mode in seconds.`,
-      `Catch §19 UStG VAT conflicts, missing BT-9 due dates, and invalid Japan T+13 numbers before sending.`,
-      `Export individual PDFs, standalone XML, combined batch ZIPs, or save reusable templates to your R2 Cloud Library.`,
-    ],
-    scopeHeading: `In Scope vs. Honest Boundaries for ${cat.longtailPhrase}`,
+    capabilitiesHeading: `What You Can Build & Verify with ${coreKeyword}`,
+    capabilities: regionalCapabilities,
+    scopeHeading: `In Scope vs. Honest Boundaries for ${coreKeyword}`,
     inScopeTitle: `Included in This ${coreKeyword} Workbench`,
     inScope: [
       `Pre-loaded ${tpl.standard} fields tailored for ${tpl.region} (${currency}) commercial transactions.`,
-      `Dual AI Smart Mode (quote extraction + tax audit) and Classic 5-Format Manual Editor.`,
-      `Built-in browser-local EN 16931 XML / PDF/A-3 validator that reads incoming vendor e-invoices free.`,
-      `Transparent one-time credit packs with zero forced monthly SaaS subscriptions.`,
+      `Direct Classic Editor + AI Smart Mode quote extractor with automatic local browser draft saving.`,
+      `Real-time tax calculation, field validation, and free watermarked draft PDF proofing.`,
+      `Transparent permanent one-time credit packs starting at $19 with zero forced subscriptions.`,
     ],
     outScopeTitle: `Honest Scope & When You Need Something Else`,
     outScope: cat.boundaries,
-    personasHeading: `Who Uses ${cat.scenePhrase} Every Week`,
+    personasHeading: `Who Uses ${coreKeyword} Every Week`,
     personas: cat.personas,
-    reviewsHeading: `What Finance & Freelance Teams Say About Our ${coreKeyword}`,
-    reviews: cat.reviews,
-    pricingHeading: `One-Time Credit Packs for ${cat.subPhrase} — No Subscription Lock-In`,
-    pricingSub: `Build, validate, and test your ${coreKeyword} for free. Purchase a one-time credit pack only when you need unwatermarked PDF/A-3 + XML exports and R2 archival — credits never expire.`,
+    reviewsHeading: `Verified Output & Compliance Fit for ${coreKeyword}`,
+    workflowSpecs: regionalWorkflowSpecs,
+    pricingHeading: `One-Time Credit Packs for ${coreKeyword} — No Subscription Lock-In`,
+    pricingSub: `Build, validate, and test your ${coreKeyword} free with zero signup. Purchase a permanent one-time credit pack from $19 only when you need clean unwatermarked exports — credits never expire.`,
     faqHeading: `${coreKeyword} — Frequently Asked Questions`,
     faqs: allFaqs,
     noticeHeading: `Compliance & Independent Software Notice`,
-    noticeBody: `DocCraftly is an independent document generation and validation workbench. Local XML validation and PDF synthesis run directly in your browser. Verify country-specific tax exemptions, Peppol routing, and statutory GoBD / NTA retention rules with a qualified tax advisor.`,
+    noticeBody: `DocCraftly is an independent document generation and validation workbench. Local validation and PDF synthesis run directly in your browser. Verify ${tpl.region}-specific tax exemptions, electronic filing mandates, and statutory archive rules with a qualified tax advisor.`,
   };
 }

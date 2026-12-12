@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -37,7 +37,7 @@ import {
 import { renderGiroCodeSvg } from "@/lib/girocode";
 import { buildCompliancePdf } from "@/lib/pdf-builder";
 import { PaywallModal } from "@/components/PaywallModal";
-import { trackFunnelEvent } from "@/lib/tracking";
+import { loadDraftState, saveDraftState, trackFunnelEvent } from "@/lib/tracking";
 
 export type ViewerLocaleCode = "de" | "fr" | "it" | "pl" | "nl" | "es" | "sv" | "nb" | "da" | "fi" | "ro" | "hr" | "el" | "sk" | "en";
 
@@ -99,7 +99,7 @@ export interface ViewerUiLabels {
 
 const LOCALE_UI: Record<ViewerLocaleCode, ViewerUiLabels> = {
   en: {
-    privacyBadge: "100% Browser-Local · DSGVO / GDPR Compliant · 0 Bytes Uploaded",
+    privacyBadge: "100% Browser-Local · GDPR Compliant · 0 Bytes Uploaded",
     noLoginHint: "No Login Required for Preview",
     tabSingle: "Single Invoice Viewer & Audit",
     tabBatch: "Batch Aggregator (10–100 XML → Excel / DATEV / FEC / ZIP)",
@@ -970,6 +970,60 @@ export function EuInvoiceViewerWorkbench({
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err" | "paywall"; text: string } | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallLabel, setPaywallLabel] = useState("Clean A4 Compliance PDF & Batch Accounting Export");
+  const draftKey = `dc_viewer_draft_${pageSlug}`;
+  const draftHydrated = useRef(false);
+
+  useEffect(() => {
+    const saved = loadDraftState<{ items?: Array<{ fileName: string; rawXml: string; p7m?: boolean }> }>(draftKey);
+    if (saved && Array.isArray(saved.items) && saved.items.length > 0) {
+      const restored: ParsedEuInvoice[] = [];
+      for (const item of saved.items.slice(0, 15)) {
+        try {
+          if (item.rawXml) {
+            restored.push(
+              parseEuInvoiceXml(item.rawXml, item.fileName || "restored.xml", {
+                p7mUnwrapped: Boolean(item.p7m),
+                hintFormat: defaultFormat,
+              })
+            );
+          }
+        } catch {
+          // ignore malformed saved item
+        }
+      }
+      if (restored.length > 0) {
+        setInvoices(restored);
+        setSelectedId(restored[0].id);
+        draftHydrated.current = true;
+        return;
+      }
+    }
+    // Auto-preload 1 regional specimen so visitors see a real rendered A4 invoice + QR immediately above the fold
+    try {
+      const sample = getSampleXmlByFormat(defaultFormat, "09");
+      const parsed = parseEuInvoiceXml(sample.xml, sample.fileName, {
+        p7mUnwrapped: defaultFormat === "fatturapa-p7m",
+        hintFormat: defaultFormat,
+      });
+      setInvoices([parsed]);
+      setSelectedId(parsed.id);
+    } catch {
+      // keep empty on unexpected parse issue
+    }
+    draftHydrated.current = true;
+  }, [draftKey, defaultFormat]);
+
+  useEffect(() => {
+    if (!draftHydrated.current) return;
+    if (invoices.length === 0) return;
+    saveDraftState(draftKey, {
+      items: invoices.slice(0, 10).map((inv) => ({
+        fileName: inv.fileName,
+        rawXml: inv.rawXml,
+        p7m: inv.p7mUnwrapped,
+      })),
+    });
+  }, [draftKey, invoices]);
 
   const selectedInvoice = useMemo(
     () => invoices.find((x) => x.id === selectedId) || invoices[0] || null,
@@ -1819,7 +1873,7 @@ export function EuInvoiceViewerWorkbench({
               <button
                 type="button"
                 onClick={() => void handleBatchExport("excel")}
-                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "none", background: "#10b981", color: "#ffffff", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
+                style={{ minHeight: 44, padding: "0 16px", borderRadius: 10, border: "none", background: "#10b981", color: "#022c22", fontWeight: 800, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
               >
                 <FileSpreadsheet size={16} aria-hidden="true" />
                 <span>{ui.btnBatchExcel}</span>
@@ -1827,7 +1881,7 @@ export function EuInvoiceViewerWorkbench({
               <button
                 type="button"
                 onClick={() => void handleBatchExport("datev")}
-                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "none", background: "#2563eb", color: "#ffffff", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
+                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid #475569", background: "#1e293b", color: "#f8fafc", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
               >
                 <Download size={16} aria-hidden="true" />
                 <span>{ui.btnBatchDatev}</span>
@@ -1835,7 +1889,7 @@ export function EuInvoiceViewerWorkbench({
               <button
                 type="button"
                 onClick={() => void handleBatchExport("fec")}
-                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "none", background: "#0284c7", color: "#ffffff", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
+                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid #475569", background: "#1e293b", color: "#f8fafc", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
               >
                 <Download size={16} aria-hidden="true" />
                 <span>{ui.btnBatchFec}</span>
@@ -1851,7 +1905,7 @@ export function EuInvoiceViewerWorkbench({
               <button
                 type="button"
                 onClick={() => void handleBatchExport("zip")}
-                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "none", background: "#f59e0b", color: "#0f172a", fontWeight: 800, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
+                style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid #64748b", background: "rgba(255,255,255,0.1)", color: "#f8fafc", fontWeight: 700, fontSize: 13.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}
               >
                 <FileArchive size={16} aria-hidden="true" />
                 <span>{ui.btnBatchZip}</span>

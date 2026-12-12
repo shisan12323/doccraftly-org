@@ -5,13 +5,13 @@ import { DOC_TEMPLATES } from "@/lib/doc-templates";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: `All E-Invoice & Compliance Document Templates — ${SITE_NAME}`,
+  title: { absolute: `E-Invoice & Compliance Templates Directory | ${SITE_NAME}` },
   description:
     "Browse every EU EN 16931 e-invoice, ZUGFeRD 2.3, XRechnung 3.0, Factur-X, Japan Qualified Invoice, export packing list, and receipt template in DocCraftly.",
   alternates: { canonical: `${SITE_URL}/templates` },
   openGraph: {
     url: `${SITE_URL}/templates`,
-    images: [{ url: absoluteUrl("/og/home.png"), width: 1200, height: 630, alt: "DocCraftly E-Invoice Catalog" }],
+    images: [{ url: absoluteUrl("/og/templates-catalog.png"), width: 1200, height: 630, alt: "DocCraftly E-Invoice Catalog" }],
   },
 };
 

@@ -2787,3 +2787,9 @@ img {
     justify-content: center;
   }
 }
+
+/* Phase 7: Footer FAB Clearance so Bottom-Right Support Button Never Overlaps Footer Links */
+.dc-footer,
+footer {
+  padding-bottom: 72px !important;
+}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Check, CheckCircle2, ShieldAlert } from "lucide-react";
 import { DocumentWorkbench } from "@/components/DocumentWorkbench";
+import { DirectCheckoutButton } from "@/components/PricingClient";
 import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credits";
 import { getCountryPolicyProfile } from "@/lib/country-policy-guide";
@@ -27,22 +28,27 @@ export async function generateMetadata({
 
   const url = absoluteUrl(`/templates/${tpl.slug}`);
   const ogImg = absoluteUrl(tpl.ogImage);
+  const cleanTitle = tpl.title.replace(/\s*\|\s*DocCraftly\s*$/i, "").trim();
+  const compactTitle =
+    cleanTitle.length > 55
+      ? `${cleanTitle.split("—")[0].split("(")[0].trim().slice(0, 52).trim()} | ${SITE_NAME}`
+      : `${cleanTitle} | ${SITE_NAME}`;
 
   return {
-    title: tpl.title,
+    title: { absolute: compactTitle },
     description: tpl.metaDescription,
     alternates: { canonical: url },
     openGraph: {
       type: "website",
       siteName: SITE_NAME,
       url,
-      title: tpl.title,
+      title: compactTitle,
       description: tpl.metaDescription,
       images: [{ url: ogImg, width: 1200, height: 630, alt: tpl.ogAlt }],
     },
     twitter: {
       card: "summary_large_image",
-      title: tpl.title,
+      title: compactTitle,
       description: tpl.metaDescription,
       images: [ogImg],
     },
@@ -355,7 +361,7 @@ export default async function TemplatePage({
 
       <DocumentWorkbench initialPayload={initialPayload} templateSlug={tpl.slug} />
 
-      <SaasConversionShowcase />
+      <SaasConversionShowcase standardBadge={tpl.standard} />
 
       {orderedCoreSections}
 
@@ -440,15 +446,15 @@ export default async function TemplatePage({
 
       {/* Verified Workflow Highlights (Zero Fabricated Testimonials) */}
       <section className="dc-section">
-        <h2 className="dc-section-heading">Verified Output &amp; Compliance Fit for {rich.coreKeyword}</h2>
+        <h2 className="dc-section-heading">{rich.reviewsHeading}</h2>
         <div className="dc-card-grid dc-card-grid-3" style={{ gap: 18 }}>
-          {rich.reviews.map((r, idx) => (
+          {rich.workflowSpecs.map((r, idx) => (
             <article key={r.context} className="dc-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <span className="dc-badge dc-badge-cobalt" style={{ alignSelf: "flex-start" }}>
                 Workflow Check #{idx + 1} · {r.context}
               </span>
               <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--dc-ink)", lineHeight: 1.65 }}>
-                Designed for <strong>{r.role}</strong> workflows — validates required fields locally before unwatermarked PDF/A-3 and XML export.
+                <strong>{r.role}:</strong> {r.summary}
               </p>
               <div style={{ marginTop: "auto", paddingTop: 10, borderTop: "1px solid #e2e8f0", fontSize: "0.82rem", color: "#047857", fontWeight: 700 }}>
                 ✓ 100% Browser-Local Generation · 7-Day Guarantee
@@ -485,24 +491,12 @@ export default async function TemplatePage({
               <ul style={{ margin: "4px 0 12px", paddingLeft: 18, display: "grid", gap: 6, fontSize: "0.88rem", color: "var(--dc-ink)" }}>
                 {pack.features.map((f) => <li key={f}>{f}</li>)}
               </ul>
-              <Link
-                href="/pricing"
-                style={{
-                  marginTop: "auto",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  minHeight: 44,
-                  borderRadius: 10,
-                  background: "#1d4ed8",
-                  color: "#fff",
-                  textDecoration: "none",
-                  fontWeight: 700,
-                  fontSize: "0.92rem",
-                }}
-              >
-                <span>Choose {pack.name}</span>
-              </Link>
+              <DirectCheckoutButton
+                packId={pack.id}
+                priceUsd={pack.priceUsd}
+                label={`Unlock ${pack.name} — $${pack.priceUsd}`}
+                primary={pack.id === "business"}
+              />
             </article>
           ))}
         </div>

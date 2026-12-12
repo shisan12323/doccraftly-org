@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { DocumentWorkbench } from "@/components/DocumentWorkbench";
+import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { DOC_TEMPLATES, getDocTemplateBySlug, getMergedPayloadForTemplate } from "@/lib/doc-templates";
 import { LOCALE_MAP, NON_DEFAULT_LOCALES, isSupportedLocale } from "@/lib/i18n";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
@@ -22,9 +23,10 @@ export async function generateMetadata({
   if (!isSupportedLocale(locale) || locale === "en") return {};
   const meta = LOCALE_MAP[locale];
   const url = `${SITE_URL}/${locale}`;
+  const shortTitle = `${meta.heroTitle.slice(0, 52).trim()} | ${SITE_NAME}`;
 
   return {
-    title: `${meta.heroTitle} | ${SITE_NAME}`,
+    title: { absolute: shortTitle },
     description: meta.heroSubtitle,
     alternates: {
       canonical: url,
@@ -36,9 +38,9 @@ export async function generateMetadata({
     },
     openGraph: {
       url,
-      title: `${meta.heroTitle} | ${SITE_NAME}`,
+      title: shortTitle,
       description: meta.heroSubtitle,
-      images: [{ url: absoluteUrl("/og/home.png"), width: 1200, height: 630, alt: meta.heroTitle }],
+      images: [{ url: absoluteUrl(`/og/locale-${locale}.png`), width: 1200, height: 630, alt: meta.heroTitle }],
     },
   };
 }
@@ -54,9 +56,21 @@ export default async function LocalizedHomePage({
   const meta = LOCALE_MAP[locale];
   const defaultTemplate = getDocTemplateBySlug(meta.defaultTemplateSlug);
   const initialPayload = getMergedPayloadForTemplate(defaultTemplate);
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: meta.heroTitle,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    inLanguage: meta.htmlLang,
+    url: `${SITE_URL}/${locale}`,
+    description: meta.heroSubtitle,
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  };
 
   return (
     <div className="dc-container" lang={meta.htmlLang}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="dc-hero">
         <div className="dc-hero-badge" style={{ whiteSpace: "normal", lineHeight: 1.4 }}>{meta.heroBadge}</div>
         <h1 className="dc-hero-title">{meta.heroTitle}</h1>
@@ -85,12 +99,18 @@ export default async function LocalizedHomePage({
         )}
       </section>
 
-      <DocumentWorkbench initialPayload={initialPayload} templateSlug={defaultTemplate?.slug} />
+      <DocumentWorkbench
+        initialPayload={initialPayload}
+        templateSlug={defaultTemplate?.slug}
+        locale={locale === "de" ? "de" : "en"}
+      />
+
+      <SaasConversionShowcase locale={locale} />
 
       <section className="dc-section">
         <h2 className="dc-section-heading">{meta.complianceHeading}</h2>
         <figure className="dc-og-figure">
-          <img src="/og/home.png" alt={meta.heroTitle} width={1200} height={630} />
+          <img src={`/og/locale-${locale}.png`} alt={meta.heroTitle} width={1200} height={630} />
           <figcaption className="dc-og-caption">{meta.heroSubtitle}</figcaption>
         </figure>
       </section>

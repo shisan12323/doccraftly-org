@@ -72,16 +72,77 @@ const VIEWER_NAV_LINKS: [string, string][] = [
   ["/nl/peppol-xml-viewer", "NL/BE · Peppol XML Viewer"],
 ];
 
+const VIEWER_ONLY_LOCALES: Record<
+  string,
+  {
+    code: string;
+    label: string;
+    nativeName: string;
+    href: string;
+    navWorkbench: string;
+    navPricing: string;
+    navLibrary: string;
+    navSignIn: string;
+  }
+> = {
+  el: {
+    code: "el",
+    label: "EL",
+    nativeName: "Ελληνικά",
+    href: "/el/mydata-timologio-xml-provoli",
+    navWorkbench: "Προβολή XML",
+    navPricing: "Τιμές",
+    navLibrary: "Βιβλιοθήκη",
+    navSignIn: "Σύνδεση",
+  },
+  sk: {
+    code: "sk",
+    label: "SK",
+    nativeName: "Slovenčina",
+    href: "/sk/peppol-elektronicka-faktura-xml-prehliadac",
+    navWorkbench: "Prehliadač XML",
+    navPricing: "Cenník",
+    navLibrary: "Knižnica",
+    navSignIn: "Prihlásiť sa",
+  },
+  ro: {
+    code: "ro",
+    label: "RO",
+    nativeName: "Română",
+    href: "/ro/vizualizare-factura-xml-efactura",
+    navWorkbench: "Vizualizare XML",
+    navPricing: "Prețuri",
+    navLibrary: "Bibliotecă",
+    navSignIn: "Autentificare",
+  },
+  hr: {
+    code: "hr",
+    label: "HR",
+    nativeName: "Hrvatski",
+    href: "/hr/e-racun-xml-preglednik",
+    navWorkbench: "e-Račun Preglednik",
+    navPricing: "Cijene",
+    navLibrary: "Knjižnica",
+    navSignIn: "Prijava",
+  },
+};
+
 export function SiteHeader() {
   const pathname = usePathname() || "/";
   const router = useRouter();
   const [user, setUser] = useState<UserSummary | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const currentLocale: LocaleCode =
+  const extraLocaleKey = Object.keys(VIEWER_ONLY_LOCALES).find(
+    (loc) => pathname === `/${loc}` || pathname.startsWith(`/${loc}/`)
+  );
+  const currentLocale: string =
+    extraLocaleKey ||
     SUPPORTED_LOCALES.find((loc) => loc !== "en" && (pathname === `/${loc}` || pathname.startsWith(`/${loc}/`))) ||
     "en";
-  const t = LOCALE_MAP[currentLocale];
+  const t = extraLocaleKey
+    ? VIEWER_ONLY_LOCALES[extraLocaleKey]
+    : LOCALE_MAP[currentLocale as LocaleCode];
 
   useEffect(() => {
     setMenuOpen(false);
@@ -166,13 +227,24 @@ export function SiteHeader() {
             className="dc-lang-select dc-desktop-only"
             value={currentLocale}
             onChange={(e) => {
-              const target = LOCALE_MAP[e.target.value as LocaleCode];
+              const val = e.target.value;
+              const extra = VIEWER_ONLY_LOCALES[val];
+              if (extra) {
+                router.push(extra.href);
+                return;
+              }
+              const target = LOCALE_MAP[val as LocaleCode];
               if (target) router.push(target.href);
             }}
           >
             {SUPPORTED_LOCALES.map((loc) => (
               <option key={loc} value={loc}>
                 {LOCALE_MAP[loc].label} · {LOCALE_MAP[loc].nativeName}
+              </option>
+            ))}
+            {Object.values(VIEWER_ONLY_LOCALES).map((loc) => (
+              <option key={loc.code} value={loc.code}>
+                {loc.label} · {loc.nativeName}
               </option>
             ))}
           </select>
@@ -238,14 +310,25 @@ export function SiteHeader() {
                 className="dc-lang-select"
                 value={currentLocale}
                 onChange={(e) => {
-                  const target = LOCALE_MAP[e.target.value as LocaleCode];
+                  const val = e.target.value;
                   setMenuOpen(false);
+                  const extra = VIEWER_ONLY_LOCALES[val];
+                  if (extra) {
+                    router.push(extra.href);
+                    return;
+                  }
+                  const target = LOCALE_MAP[val as LocaleCode];
                   if (target) router.push(target.href);
                 }}
               >
                 {SUPPORTED_LOCALES.map((loc) => (
                   <option key={loc} value={loc}>
                     {LOCALE_MAP[loc].label} · {LOCALE_MAP[loc].nativeName}
+                  </option>
+                ))}
+                {Object.values(VIEWER_ONLY_LOCALES).map((loc) => (
+                  <option key={loc.code} value={loc.code}>
+                    {loc.label} · {loc.nativeName}
                   </option>
                 ))}
               </select>

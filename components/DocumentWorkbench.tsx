@@ -1289,7 +1289,11 @@ export function DocumentWorkbench({ initialPayload, templateSlug, locale = "en" 
                 <div className="dc-field-grid dc-field-grid-2" style={{ marginTop: 10 }}>
                   <div className="dc-field">
                     <label className="dc-label" htmlFor="dc-iban">
-                      {isSwiss ? "Swiss IBAN / QR-IBAN (21 chars · Live QR)" : "IBAN (SEPA / Bank Payment QR)"}
+                      {isSwiss
+                        ? "Swiss IBAN / QR-IBAN (21 chars · Live QR)"
+                        : doc.currency === "EUR"
+                          ? "IBAN (SEPA / Bank Payment QR)"
+                          : "Bank Account / IBAN (Optional)"}
                     </label>
                     <input
                       id="dc-iban"

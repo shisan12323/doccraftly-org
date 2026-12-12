@@ -1096,8 +1096,8 @@ const SEEDS: RawTemplateSeed[] = [
         answer: "Yes. Enter it in the Buyer Reference field so it appears prominently in the top metadata block.",
       },
       {
-        question: "Do I get free credits when signing up?",
-        answer: "Yes. Preview live math and download watermarked draft PDFs free before unlocking clean exports from $19.",
+        question: "Can I try it free before paying?",
+        answer: "Yes. Preview live math, run pre-flight validation, and download watermarked draft PDFs free with zero signup. Permanent one-time credit packs start at $19 for 25 clean exports (no free signup credits or recurring fees).",
       },
     ],
     preset: {
