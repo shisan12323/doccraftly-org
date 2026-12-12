@@ -15,6 +15,13 @@ export function ConversionAttributionClient() {
   const [exitSaved, setExitSaved] = useState(false);
 
   useEffect(() => {
+    document.body.dataset.mobileDock = showMobileDock ? "1" : "0";
+    return () => {
+      delete document.body.dataset.mobileDock;
+    };
+  }, [showMobileDock]);
+
+  useEffect(() => {
     captureAttributionFromUrl();
     const params = new URLSearchParams(window.location.search);
     const checkoutState = params.get("checkout") || params.get("status");

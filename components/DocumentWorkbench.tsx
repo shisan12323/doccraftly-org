@@ -21,22 +21,28 @@ import {
   AlertTriangle,
   XCircle,
   Sparkles,
+  Lock,
+  Copy,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   computeTotals,
   extractXmlFromPdfBytes,
   generateEn16931CiiXml,
+  generatePintAeUblXml,
+  generatePintSgUblXml,
   validateEn16931Xml,
   type DocumentPayload,
   type EuProfile,
   type ParsedEInvoiceSummary,
 } from "@/lib/einvoice-xml";
-import { renderGiroCodeSvg } from "@/lib/girocode";
+import { renderGiroCodeSvg, renderSwissQrBillSvg, renderZatcaQrSvg } from "@/lib/girocode";
 import { buildCompliancePdf, createZipArchive } from "@/lib/pdf-builder";
 
 interface DocumentWorkbenchProps {
   initialPayload: DocumentPayload;
   templateSlug?: string;
+  locale?: "en" | "de";
 }
 
 const MODE_TABS: { id: DocumentPayload["mode"]; label: string; icon: "eu" | "reg" | "val" | "jp" | "exp" | "rec" }[] = [
@@ -69,7 +75,8 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWorkbenchProps) {
+export function DocumentWorkbench({ initialPayload, templateSlug, locale = "en" }: DocumentWorkbenchProps) {
+  const isDe = locale === "de";
   const [doc, setDoc] = useState<DocumentPayload>(initialPayload);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null);
@@ -91,7 +98,10 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
     if (!draftHydratedRef.current) return;
     saveDraftState(draftKey, doc);
   }, [draftKey, doc]);
-  const [workbenchTab, setWorkbenchTab] = useState<"ai" | "classic">("ai");
+  const [workbenchTab, setWorkbenchTab] = useState<"ai" | "classic">("classic");
+  const [showModeSwitcher, setShowModeSwitcher] = useState(!templateSlug);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [editedOnce, setEditedOnce] = useState(false);
   const [aiRawText, setAiRawText] = useState("");
   const [aiBusy, setAiBusy] = useState<"extract" | "audit" | null>(null);
   const [auditReport, setAuditReport] = useState<{
@@ -246,13 +256,140 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
     );
   }, [doc.mode, doc.currency, doc.sellerName, doc.iban, doc.bic, doc.paymentNote, doc.invoiceNumber, totals.grossTotal]);
 
+  const isSwiss =
+    templateSlug === "swiss-qr-bill-rechnung-iso-20022" ||
+    (doc.mode === "regional-tax" &&
+      ((doc.regionalStandard || "").toUpperCase().includes("SWISS") || doc.sellerCountry === "CH"));
+  const isZatca =
+    templateSlug === "saudi-zatca-fatoora-einvoice-template" ||
+    (doc.mode === "regional-tax" &&
+      ((doc.regionalStandard || "").toUpperCase().includes("ZATCA") || doc.sellerCountry === "SA"));
+  const isUs1099 =
+    templateSlug === "us-contractor-1099-nec-invoice-w9" || doc.documentType === "1099-nec";
+  const isUaePint = templateSlug === "uae-pint-ae-peppol-einvoice-template";
+  const isSgInvoiceNow = templateSlug === "singapore-invoicenow-iras-gst-template";
+
+  const swissQr = useMemo(() => {
+    if (!isSwiss) return null;
+    const curr: "CHF" | "EUR" = doc.currency === "EUR" ? "EUR" : "CHF";
+    return renderSwissQrBillSvg(
+      {
+        iban: doc.iban || "CH93 0076 2011 6238 5295 7",
+        creditorName: doc.sellerName || "Helvetia Precision Advisory AG",
+        creditorStreet: doc.sellerAddress || "Bahnhofstrasse 42",
+        creditorPostal: doc.sellerPostal || "8001",
+        creditorCity: doc.sellerCity || "Zuerich",
+        creditorCountry: "CH",
+        amount: totals.grossTotal,
+        currency: curr,
+        debtorName: doc.buyerName,
+        debtorPostal: doc.buyerPostal,
+        debtorCity: doc.buyerCity,
+        unstructuredMessage: doc.invoiceNumber || doc.paymentNote || "CH-2026-01",
+      },
+      154
+    );
+  }, [
+    isSwiss,
+    doc.iban,
+    doc.sellerName,
+    doc.sellerAddress,
+    doc.sellerPostal,
+    doc.sellerCity,
+    doc.currency,
+    doc.buyerName,
+    doc.buyerPostal,
+    doc.buyerCity,
+    doc.invoiceNumber,
+    doc.paymentNote,
+    totals.grossTotal,
+  ]);
+
+  const zatcaQr = useMemo(() => {
+    if (!isZatca) return null;
+    const vatDigits = (doc.sellerVatId || "310122393500003").replace(/[^0-9]/g, "").slice(0, 15) || "310122393500003";
+    return renderZatcaQrSvg(
+      {
+        sellerName: doc.sellerName || "Riyadh Cloud Systems LLC",
+        vatNumber: vatDigits,
+        timestampIso: `${doc.issueDate || "2026-12-10"}T12:00:00Z`,
+        invoiceTotal: totals.grossTotal,
+        vatTotal: totals.taxTotal,
+      },
+      154
+    );
+  }, [isZatca, doc.sellerName, doc.sellerVatId, doc.issueDate, totals.grossTotal, totals.taxTotal]);
+
+  const swissIbanValid = /^(CH|LI)\d{2}[A-Z0-9]{17}$/.test((doc.iban || "").replace(/\s+/g, "").toUpperCase());
+  const zatcaVatValid = /^3\d{13}3$/.test((doc.sellerVatId || "").replace(/[^0-9]/g, ""));
+  const usSellerTinClean = (doc.sellerVatId || "").replace(/[^0-9]/g, "");
+  const usBuyerTinClean = (doc.buyerVatId || "").replace(/[^0-9]/g, "");
+  const usTinValid = usSellerTinClean.length === 9 && usBuyerTinClean.length === 9;
+  const usNeeds1099 = totals.grossTotal >= 600;
+  const uaeSellerTrn = (doc.sellerVatId || "").replace(/[^0-9]/g, "");
+  const uaeBuyerTrn = (doc.buyerVatId || "").replace(/[^0-9]/g, "");
+  const uaeTrnValid = /^100\d{12}$/.test(uaeSellerTrn) && /^100\d{12}$/.test(uaeBuyerTrn);
+  const sgSellerUen = (doc.sellerVatId || "202012345K").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const sgBuyerUen = (doc.buyerVatId || "201898765M").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const sgUenValid = /^[0-9A-Z]{9,10}$/.test(sgSellerUen);
+
+  const pintAeXml = useMemo(() => {
+    if (!isUaePint) return "";
+    const rate = doc.items[0]?.taxRate ?? 5;
+    return generatePintAeUblXml({
+      invoiceNumber: doc.invoiceNumber || "AE-2027-0192",
+      issueDate: doc.issueDate || "2027-01-15",
+      dueDate: doc.dueDate || "2027-02-14",
+      sellerName: doc.sellerName,
+      sellerTrn: uaeSellerTrn || "100482910300003",
+      sellerAddress: doc.sellerAddress,
+      sellerCity: doc.sellerCity,
+      buyerName: doc.buyerName,
+      buyerTrn: uaeBuyerTrn || "100591028400003",
+      buyerAddress: doc.buyerAddress,
+      buyerCity: doc.buyerCity,
+      vatRate: rate,
+      items: doc.items.map((it) => ({
+        description: it.description,
+        quantity: it.quantity,
+        unitCode: it.unitCode || "C62",
+        unitPrice: it.unitPrice,
+      })),
+    });
+  }, [isUaePint, doc, uaeSellerTrn, uaeBuyerTrn]);
+
+  const pintSgXml = useMemo(() => {
+    if (!isSgInvoiceNow) return "";
+    const rate = doc.items[0]?.taxRate ?? 9;
+    return generatePintSgUblXml({
+      invoiceNumber: doc.invoiceNumber || "SG-INV-2026-0842",
+      issueDate: doc.issueDate || "2026-12-10",
+      dueDate: doc.dueDate || "2027-01-09",
+      sellerName: doc.sellerName,
+      sellerUen: sgSellerUen || "202012345K",
+      sellerAddress: doc.sellerAddress,
+      buyerName: doc.buyerName,
+      buyerUen: sgBuyerUen || "201898765M",
+      buyerAddress: doc.buyerAddress,
+      gstRate: rate,
+      items: doc.items.map((it) => ({
+        description: it.description,
+        quantity: it.quantity,
+        unitCode: it.unitCode || "C62",
+        unitPrice: it.unitPrice,
+      })),
+    });
+  }, [isSgInvoiceNow, doc, sgSellerUen, sgBuyerUen]);
+
   const japanRegValid = /^T\d{13}$/.test((doc.japanRegNumber || "").trim());
 
   const updateField = <K extends keyof DocumentPayload>(key: K, value: DocumentPayload[K]) => {
+    setEditedOnce(true);
     setDoc((prev) => ({ ...prev, [key]: value }));
   };
 
   const updateItem = (idx: number, patch: Partial<DocumentPayload["items"][number]>) => {
+    setEditedOnce(true);
     setDoc((prev) => ({
       ...prev,
       items: prev.items.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
@@ -537,6 +674,80 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
     }
   };
 
+  const handleDedicatedAssetExport = async (
+    reason: string,
+    deliverableLabel: string,
+    contentStr: string,
+    filename: string,
+    mime: string
+  ) => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const doDeduct = () =>
+        fetch("/api/credits/deduct", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ amount: 1, reason, refId: doc.invoiceNumber || templateSlug || "doc" }),
+        });
+      let res = await doDeduct();
+      if (res.status === 401) {
+        const guestRes = await fetch("/api/auth/guest", { method: "POST", credentials: "same-origin" });
+        if (guestRes.ok) {
+          const gData = (await guestRes.json().catch(() => ({}))) as { user?: unknown };
+          if (gData.user) window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: gData.user } }));
+          res = await doDeduct();
+        }
+      }
+      const deductJson = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        balance?: number;
+        user?: unknown;
+        error?: string;
+      };
+      if (!res.ok) {
+        saveDraftState(draftKey, doc);
+        setPaywallLabel(deliverableLabel);
+        setPaywallOpen(true);
+        setStatus({
+          kind: "warn",
+          text: deductJson.error || "Unlock clean commercial downloads with a permanent one-time pack from $19 (draft saved).",
+        });
+        return;
+      }
+      if (deductJson.user) {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { user: deductJson.user } }));
+      } else if (typeof deductJson.balance === "number") {
+        window.dispatchEvent(new CustomEvent("dc-auth-updated", { detail: { credits: deductJson.balance } }));
+      }
+      triggerDownload(new TextEncoder().encode(contentStr), filename, mime);
+      setStatus({
+        kind: "ok",
+        text: `${deliverableLabel} downloaded (1 credit used · Remaining balance: ${deductJson.balance ?? 0}).`,
+      });
+    } catch {
+      setStatus({ kind: "err", text: "Export failed. Please try again." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownload1099Csv = () => {
+    const withheld = totals.deductionsTotal || 0;
+    const csv = [
+      "TaxYear,FormType,PayerName,PayerTIN,RecipientName,RecipientTIN,Box1_NonemployeeCompensation_USD,Box4_FederalTaxWithheld_USD,IRS_1099_FilingRequired",
+      `2026,1099-NEC,"${doc.buyerName.replace(/"/g, '""')}","${doc.buyerVatId}","${doc.sellerName.replace(/"/g, '""')}","${doc.sellerVatId}",${totals.grossTotal.toFixed(2)},${withheld.toFixed(2)},${usNeeds1099 ? "YES" : "NO"}`,
+    ].join("\r\n");
+    return handleDedicatedAssetExport(
+      "clean_us_1099_csv",
+      "IRS Form 1099-NEC Filing CSV",
+      "\uFEFF" + csv,
+      `irs-1099-nec-${safeSlugName}.csv`,
+      "text/csv;charset=utf-8"
+    );
+  };
+
   const handleValidatorFile = async (file: File | null) => {
     if (!file) return;
     setStatus(null);
@@ -584,65 +795,56 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
 
   return (
     <section className="dc-workbench" id="workbench" aria-label="DocCraftly Compliance Workbench">
-      {/* Dual-Mode Tab Bar: AI Smart Mode vs Classic Manual Mode */}
-      <div
-        role="tablist"
-        aria-label="Workbench Experience Mode"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 6,
-          padding: 6,
-          background: "#f1f5f9",
-          borderBottom: "1px solid #e2e8f0",
-        }}
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={workbenchTab === "ai"}
-          onClick={() => setWorkbenchTab("ai")}
-          style={{
-            minHeight: 42,
-            borderRadius: 9,
-            border: workbenchTab === "ai" ? "1px solid rgba(10,17,32,0.09)" : "1px solid transparent",
-            cursor: "pointer",
-            fontWeight: 600,
-            fontSize: 13.5,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 7,
-            background: workbenchTab === "ai" ? "#ffffff" : "transparent",
-            color: workbenchTab === "ai" ? "#0a1120" : "#475569",
-            boxShadow: workbenchTab === "ai" ? "0 1px 3px rgba(10,17,32,0.08)" : "none",
-            transition: "all 0.15s ease",
-          }}
-        >
-          <Sparkles size={15} aria-hidden="true" style={{ flexShrink: 0, color: workbenchTab === "ai" ? "#1d4ed8" : "currentColor" }} />
-          <span style={{ whiteSpace: "nowrap" }}>AI Smart Mode</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={workbenchTab === "classic"}
-          onClick={() => setWorkbenchTab("classic")}
-          style={{
-            minHeight: 42,
-            borderRadius: 9,
-            border: workbenchTab === "classic" ? "1px solid rgba(10,17,32,0.09)" : "1px solid transparent",
-            cursor: "pointer",
-            fontWeight: 600,
-            fontSize: 13.5,
-            whiteSpace: "nowrap",
-            background: workbenchTab === "classic" ? "#ffffff" : "transparent",
-            color: workbenchTab === "classic" ? "#0a1120" : "#475569",
-            boxShadow: workbenchTab === "classic" ? "0 1px 3px rgba(10,17,32,0.08)" : "none",
-            transition: "all 0.15s ease",
-          }}
-        >
-          Classic Editor
-        </button>
+      {/* Unified Top Bar: Direct Form First + AI Auto-Fill Second + Behavioral Readiness Pill */}
+      <div className="dc-wb-topbar">
+        <div role="tablist" aria-label="Workbench Experience Mode" className="dc-wb-seg">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workbenchTab === "classic"}
+            onClick={() => setWorkbenchTab("classic")}
+            className={`dc-wb-seg-btn ${workbenchTab === "classic" ? "dc-wb-seg-active" : ""}`}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
+            <span>{isDe ? "Direkt-Editor" : "Direct Form Editor"}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workbenchTab === "ai"}
+            onClick={() => setWorkbenchTab("ai")}
+            className={`dc-wb-seg-btn ${workbenchTab === "ai" ? "dc-wb-seg-active" : ""}`}
+          >
+            <Sparkles size={14} aria-hidden="true" style={{ flexShrink: 0, color: workbenchTab === "ai" ? "#1d4ed8" : "currentColor" }} />
+            <span>{isDe ? "KI-Import & Prüfung" : "AI Auto-Fill & Audit"}</span>
+          </button>
+        </div>
+
+        <div className="dc-readiness-bar">
+          <span className="dc-readiness-group">
+            <span className="dc-readiness-dot" aria-hidden="true" />
+            <span>
+              {editedOnce
+                ? isDe
+                  ? "Änderungen lokal gespeichert · 1 Klick zum Export"
+                  : "Edits auto-saved locally · 1 click to export clean file"
+                : isDe
+                ? "Live-Vorschau synchron · Ohne Anmeldung · Lokal gespeichert"
+                : "Live preview synced · Zero signup · Draft auto-saved"}
+            </span>
+          </span>
+          {templateSlug && (
+            <button
+              type="button"
+              className="dc-switch-mode-link"
+              onClick={() => setShowModeSwitcher((prev) => !prev)}
+            >
+              {showModeSwitcher
+                ? isDe ? "Standards ausblenden" : "Hide Standards"
+                : isDe ? "Standard wechseln" : "Switch Standard"}
+            </button>
+          )}
+        </div>
       </div>
 
       {workbenchTab === "ai" && (
@@ -650,31 +852,31 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
           style={{
             background: "#fff",
             borderBottom: "1px solid #e2e8f0",
-            padding: "18px 20px",
+            padding: "16px 20px",
           }}
         >
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 18 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
             <div>
               <label htmlFor="dc-ai-paste" className="dc-label" style={{ display: "block", marginBottom: 6 }}>
-                Paste quote, email, or invoice text
+                Paste quote, email, or invoice text — auto-populates your live form below
               </label>
               <textarea
                 id="dc-ai-paste"
-                rows={4}
+                rows={3}
                 value={aiRawText}
                 onChange={(e) => setAiRawText(e.target.value)}
                 placeholder="Paste any quote or email to auto-fill seller, buyer, VAT ID, IBAN, and line items..."
                 style={{
                   width: "100%",
-                  fontSize: 15,
-                  padding: "11px 13px",
+                  fontSize: 14.5,
+                  padding: "10px 12px",
                   borderRadius: 10,
                   border: "1px solid #cbd5e1",
                   fontFamily: "inherit",
                   resize: "vertical",
                 }}
               />
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
                 {AI_QUOTE_SAMPLES.map((s) => (
                   <button
                     key={s.label}
@@ -684,7 +886,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                       void handleAiExtract(s.text);
                     }}
                     style={{
-                      padding: "6px 11px",
+                      padding: "5px 10px",
                       borderRadius: 999,
                       border: "1px solid #e2e8f0",
                       background: "#f8fafc",
@@ -698,7 +900,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                   </button>
                 ))}
               </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                 <button
                   type="button"
                   onClick={() => void handleAiExtract()}
@@ -707,14 +909,14 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                   style={{ width: "100%" }}
                 >
                   <Sparkles size={15} />
-                  <span>{aiBusy === "extract" ? "Extracting..." : "Extract & Fill Invoice"}</span>
+                  <span>{aiBusy === "extract" ? "Extracting..." : "Extract & Fill Live Form"}</span>
                 </button>
               </div>
             </div>
 
-            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: 16 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-                <strong style={{ fontSize: 14, color: "var(--dc-ink)" }}>Compliance Audit</strong>
+            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 13.5, color: "var(--dc-ink)" }}>Pre-Export Compliance Audit</strong>
                 <button
                   type="button"
                   onClick={() => void handleAiAudit()}
@@ -725,8 +927,8 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                 </button>
               </div>
               {!auditReport ? (
-                <p style={{ margin: 0, fontSize: 13.5, color: "#64748b", lineHeight: 1.55 }}>
-                  Verify EN 16931 fields, VAT rules, SEPA IBAN, and Japan T+13 before export.
+                <p style={{ margin: 0, fontSize: 13, color: "#64748b", lineHeight: 1.55 }}>
+                  Verify EN 16931 mandatory BT fields, VAT rules, SEPA/Swiss IBAN, and Japan T+13 before export.
                 </p>
               ) : (
                 <div style={{ display: "grid", gap: 8 }}>
@@ -734,7 +936,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                     Readiness Score: {auditReport.score} / 100
                   </div>
                   {auditReport.checks.map((c, idx) => (
-                    <div key={idx} style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: 10, fontSize: 12 }}>
+                    <div key={idx} style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: 9, fontSize: 12 }}>
                       <div style={{ fontWeight: 700, color: c.severity === "pass" ? "#047857" : c.severity === "warn" ? "#b45309" : "#b91c1c" }}>
                         {c.severity === "pass" ? "✓ " : c.severity === "warn" ? "⚠ " : "✕ "}
                         {c.title}
@@ -746,7 +948,7 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                           onClick={() => handleApplyAuditFix(c.autoFixKey!)}
                           style={{
                             marginTop: 6,
-                            minHeight: 34,
+                            minHeight: 32,
                             padding: "4px 10px",
                             borderRadius: 6,
                             border: "1px solid #1d4ed8",
@@ -769,33 +971,35 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
         </div>
       )}
 
-      {/* Mode Switcher */}
-      <div className="dc-mode-bar" role="tablist" aria-label="Document Modes">
-        {MODE_TABS.map((tab) => {
-          const active = doc.mode === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={`dc-mode-tab ${active ? "dc-mode-tab-active" : ""}`}
-              onClick={() => {
-                updateField("mode", tab.id);
-                setStatus(null);
-              }}
-            >
-              {tab.icon === "eu" && <ShieldCheck size={16} />}
-              {tab.icon === "reg" && <Globe2 size={16} />}
-              {tab.icon === "val" && <FileCheck2 size={16} />}
-              {tab.icon === "jp" && <Globe2 size={16} />}
-              {tab.icon === "exp" && <Package size={16} />}
-              {tab.icon === "rec" && <Receipt size={16} />}
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Mode Switcher (always open on Homepage; opt-in toggle on single-template pages to eliminate Hick's Law clutter) */}
+      {showModeSwitcher && (
+        <div className="dc-mode-bar" role="tablist" aria-label="Document Modes">
+          {MODE_TABS.map((tab) => {
+            const active = doc.mode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`dc-mode-tab ${active ? "dc-mode-tab-active" : ""}`}
+                onClick={() => {
+                  updateField("mode", tab.id);
+                  setStatus(null);
+                }}
+              >
+                {tab.icon === "eu" && <ShieldCheck size={16} />}
+                {tab.icon === "reg" && <Globe2 size={16} />}
+                {tab.icon === "val" && <FileCheck2 size={16} />}
+                {tab.icon === "jp" && <Globe2 size={16} />}
+                {tab.icon === "exp" && <Package size={16} />}
+                {tab.icon === "rec" && <Receipt size={16} />}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Mode 2: Free E-Invoice XML / PDF Validator & Reader */}
       {doc.mode === "validator" ? (
@@ -941,48 +1145,13 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
         /* Modes 1, 3, 4, 5: Structured Document Builder */
         <div className="dc-wb-grid">
           <div className="dc-wb-editor">
-            {/* Mode-Specific Top Controls */}
+            {/* Step 1: Parties, Payment & Mandate Compliance IDs */}
             <div className="dc-form-section">
-              <div className="dc-form-section-title">
-                <span>Document Standard &amp; Header</span>
-                <span className="dc-badge dc-badge-cobalt">{doc.currency}</span>
+              <div className="dc-step-head">
+                <span className="dc-step-num">1</span>
+                <span>{isUs1099 ? "Payer & Contractor W-9 Details" : "Parties & Compliance IDs"}</span>
+                <span className="dc-badge dc-badge-cobalt" style={{ marginLeft: "auto" }}>{doc.currency}</span>
               </div>
-
-              {doc.mode === "eu-einvoice" && (
-                <div className="dc-field-grid dc-field-grid-3" style={{ marginBottom: 10 }}>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-eu-profile">EU Standard Profile</label>
-                    <select
-                      id="dc-eu-profile"
-                      className="dc-select"
-                      value={doc.euProfile}
-                      onChange={(e) => updateField("euProfile", e.target.value as EuProfile)}
-                    >
-                      <option value="zugferd">ZUGFeRD 2.3 (PDF/A-3 + XML)</option>
-                      <option value="xrechnung">XRechnung 3.0 (KoSIT CII)</option>
-                      <option value="factur-x">Factur-X 1.07 (France EN 16931)</option>
-                    </select>
-                  </div>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-buyer-ref">Buyer Ref / Leitweg-ID (BT-10)</label>
-                    <input
-                      id="dc-buyer-ref"
-                      className="dc-input"
-                      value={doc.buyerReference}
-                      onChange={(e) => updateField("buyerReference", e.target.value)}
-                    />
-                  </div>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-doc-title">Document Title</label>
-                    <input
-                      id="dc-doc-title"
-                      className="dc-input"
-                      value={doc.docTitle}
-                      onChange={(e) => updateField("docTitle", e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
 
               {doc.mode === "japan-invoice" && (
                 <div className="dc-field-grid dc-field-grid-2" style={{ marginBottom: 10 }}>
@@ -1005,8 +1174,8 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                       }}
                     >
                       {japanRegValid
-                        ? "Valid NTA T+13-digit registration format"
-                        : "Must start with T followed by exactly 13 digits"}
+                        ? "✓ Valid NTA T+13-digit registration format"
+                        : "⚠ Must start with T followed by exactly 13 digits"}
                     </span>
                   </div>
                   <div className="dc-field">
@@ -1031,151 +1200,130 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                 </div>
               )}
 
-              {doc.mode === "commercial-export" && (
-                <div className="dc-field-grid dc-field-grid-2" style={{ marginBottom: 10 }}>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-incoterm">Incoterm 2020</label>
-                    <select
-                      id="dc-incoterm"
-                      className="dc-select"
-                      value={doc.incoterm}
-                      onChange={(e) => updateField("incoterm", e.target.value as DocumentPayload["incoterm"])}
-                    >
-                      <option value="FOB">FOB (Free On Board)</option>
-                      <option value="CIF">CIF (Cost, Insurance &amp; Freight)</option>
-                      <option value="DDP">DDP (Delivered Duty Paid)</option>
-                      <option value="EXW">EXW (Ex Works)</option>
-                      <option value="DAP">DAP (Delivered At Place)</option>
-                    </select>
-                  </div>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-origin">Country of Origin</label>
-                    <input
-                      id="dc-origin"
-                      className="dc-input"
-                      value={doc.countryOfOrigin}
-                      onChange={(e) => updateField("countryOfOrigin", e.target.value)}
-                    />
-                  </div>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-pol">Port of Loading</label>
-                    <input
-                      id="dc-pol"
-                      className="dc-input"
-                      value={doc.portOfLoading}
-                      onChange={(e) => updateField("portOfLoading", e.target.value)}
-                    />
-                  </div>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-pod">Port of Discharge</label>
-                    <input
-                      id="dc-pod"
-                      className="dc-input"
-                      value={doc.portOfDischarge}
-                      onChange={(e) => updateField("portOfDischarge", e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {doc.mode === "receipt-payslip" && (
-                <div className="dc-field-grid dc-field-grid-3" style={{ marginBottom: 10 }}>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-rp-mode">Document Type</label>
-                    <select
-                      id="dc-rp-mode"
-                      className="dc-select"
-                      value={doc.payslipMode}
-                      onChange={(e) => {
-                        const v = e.target.value as "receipt" | "payslip";
-                        updateField("payslipMode", v);
-                        updateField("docTitle", v === "payslip" ? "LOHNABRECHNUNG / PAYSLIP" : "OFFICIAL RECEIPT");
-                      }}
-                    >
-                      <option value="receipt">Official Receipt</option>
-                      <option value="payslip">Payslip (Lohnabrechnung / Salary)</option>
-                    </select>
-                  </div>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-emp-id">Employee / Account ID</label>
-                    <input
-                      id="dc-emp-id"
-                      className="dc-input"
-                      value={doc.employeeId}
-                      onChange={(e) => updateField("employeeId", e.target.value)}
-                    />
-                  </div>
-                  <div className="dc-field">
-                    <label className="dc-label" htmlFor="dc-pay-period">Pay / Rental Period</label>
-                    <input
-                      id="dc-pay-period"
-                      className="dc-input"
-                      value={doc.payPeriod}
-                      onChange={(e) => updateField("payPeriod", e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="dc-field-grid dc-field-grid-3">
+              <div className="dc-field-grid dc-field-grid-2">
                 <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-inv-num">Document Number (BT-1)</label>
+                  <label className="dc-label" htmlFor="dc-seller-name">
+                    {isUs1099 ? "Contractor (Recipient) Legal Name" : isSwiss ? "Creditor / Issuer Company" : "Seller / Issuer Name"}
+                  </label>
                   <input
-                    id="dc-inv-num"
+                    id="dc-seller-name"
                     className="dc-input"
-                    value={doc.invoiceNumber}
-                    onChange={(e) => updateField("invoiceNumber", e.target.value)}
+                    value={doc.sellerName}
+                    onChange={(e) => updateField("sellerName", e.target.value)}
                   />
                 </div>
                 <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-issue-date">Issue Date (BT-2)</label>
+                  <label className="dc-label" htmlFor="dc-seller-vat">
+                    {isUs1099
+                      ? "Contractor W-9 EIN / TIN (9 digits)"
+                      : isZatca
+                      ? "Saudi 15-Digit VAT # (Tag 2)"
+                      : isUaePint
+                      ? "Supplier FTA TRN (15 digits)"
+                      : isSgInvoiceNow
+                      ? "Supplier ACRA UEN (9–10 chars)"
+                      : "Seller VAT / Tax ID"}
+                  </label>
                   <input
-                    id="dc-issue-date"
-                    type="date"
+                    id="dc-seller-vat"
                     className="dc-input"
-                    value={doc.issueDate}
-                    onChange={(e) => updateField("issueDate", e.target.value)}
+                    value={doc.sellerVatId}
+                    onChange={(e) => updateField("sellerVatId", e.target.value)}
+                  />
+                  {isZatca && (
+                    <span className={`dc-inline-check ${zatcaVatValid ? "ok" : "warn"}`}>
+                      {zatcaVatValid ? "✓ Valid 15-digit KSA VAT format (3...3)" : "⚠ Must be 15 digits starting & ending with 3"}
+                    </span>
+                  )}
+                  {isUaePint && (
+                    <span className={`dc-inline-check ${uaeTrnValid ? "ok" : "warn"}`}>
+                      {uaeTrnValid ? "✓ Supplier & Buyer 15-digit FTA TRNs valid" : "⚠ UAE FTA TRN must be 15 digits starting with 100"}
+                    </span>
+                  )}
+                  {isSgInvoiceNow && (
+                    <span className={`dc-inline-check ${sgUenValid ? "ok" : "warn"}`}>
+                      {sgUenValid ? `✓ Peppol ID: 0195:SGUEN${sgSellerUen}` : "⚠ Enter 9–10 char Singapore ACRA UEN"}
+                    </span>
+                  )}
+                </div>
+                <div className="dc-field">
+                  <label className="dc-label" htmlFor="dc-buyer-name">
+                    {isUs1099
+                      ? "Payer (Client) Legal Name"
+                      : doc.mode === "receipt-payslip" && doc.payslipMode === "payslip"
+                      ? "Employee Name"
+                      : "Buyer / Client Name"}
+                  </label>
+                  <input
+                    id="dc-buyer-name"
+                    className="dc-input"
+                    value={doc.buyerName}
+                    onChange={(e) => updateField("buyerName", e.target.value)}
                   />
                 </div>
                 <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-due-date">Due Date (BT-9)</label>
+                  <label className="dc-label" htmlFor="dc-buyer-vat">
+                    {isUs1099
+                      ? "Payer EIN (9 digits)"
+                      : isUaePint
+                      ? "Buyer FTA TRN (15 digits)"
+                      : isSgInvoiceNow
+                      ? "Buyer ACRA UEN"
+                      : "Buyer VAT / Tax ID"}
+                  </label>
                   <input
-                    id="dc-due-date"
-                    type="date"
+                    id="dc-buyer-vat"
                     className="dc-input"
-                    value={doc.dueDate}
-                    onChange={(e) => updateField("dueDate", e.target.value)}
+                    value={doc.buyerVatId}
+                    onChange={(e) => updateField("buyerVatId", e.target.value)}
                   />
+                  {isUs1099 && (
+                    <span className={`dc-inline-check ${usTinValid ? "ok" : "warn"}`}>
+                      {usTinValid ? "✓ Both 9-digit EIN/TIN numbers valid" : "⚠ Enter 9-digit EIN/TIN for Payer & Contractor"}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              <div className="dc-field-grid dc-field-grid-2" style={{ marginTop: 10 }}>
-                <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-currency">Currency (ISO 4217)</label>
-                  <select
-                    id="dc-currency"
-                    className="dc-select"
-                    value={doc.currency}
-                    onChange={(e) => updateField("currency", e.target.value)}
-                  >
-                    <option value="EUR">EUR — Euro</option>
-                    <option value="USD">USD — US Dollar</option>
-                    <option value="JPY">JPY — Japanese Yen</option>
-                    <option value="GBP">GBP — British Pound</option>
-                    <option value="CHF">CHF — Swiss Franc</option>
-                    <option value="BRL">BRL — Brazilian Real</option>
-                  </select>
+              {!isUs1099 && (
+                <div className="dc-field-grid dc-field-grid-2" style={{ marginTop: 10 }}>
+                  <div className="dc-field">
+                    <label className="dc-label" htmlFor="dc-iban">
+                      {isSwiss ? "Swiss IBAN / QR-IBAN (21 chars · Live QR)" : "IBAN (SEPA / Bank Payment QR)"}
+                    </label>
+                    <input
+                      id="dc-iban"
+                      className="dc-input"
+                      value={doc.iban}
+                      onChange={(e) => updateField("iban", e.target.value)}
+                    />
+                    {isSwiss && (
+                      <span className={`dc-inline-check ${swissIbanValid ? "ok" : "warn"}`}>
+                        {swissIbanValid ? "✓ Valid 21-char CH/LI IBAN — ISO 20022 QR synced" : "⚠ Enter a valid 21-char CH/LI IBAN"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="dc-field">
+                    <label className="dc-label" htmlFor="dc-currency">Currency (ISO 4217)</label>
+                    <select
+                      id="dc-currency"
+                      className="dc-select"
+                      value={doc.currency}
+                      onChange={(e) => updateField("currency", e.target.value)}
+                    >
+                      <option value="EUR">EUR — Euro</option>
+                      <option value="CHF">CHF — Swiss Franc</option>
+                      <option value="USD">USD — US Dollar</option>
+                      <option value="GBP">GBP — British Pound</option>
+                      <option value="SAR">SAR — Saudi Riyal</option>
+                      <option value="AED">AED — UAE Dirham</option>
+                      <option value="SGD">SGD — Singapore Dollar</option>
+                      <option value="JPY">JPY — Japanese Yen</option>
+                      <option value="BRL">BRL — Brazilian Real</option>
+                    </select>
+                  </div>
                 </div>
-                <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-iban">IBAN (for EPC GiroCode SEPA QR)</label>
-                  <input
-                    id="dc-iban"
-                    className="dc-input"
-                    value={doc.iban}
-                    onChange={(e) => updateField("iban", e.target.value)}
-                  />
-                </div>
-              </div>
+              )}
 
               {doc.mode === "eu-einvoice" && (
                 <div className="dc-checkbox-row">
@@ -1199,58 +1347,12 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
               )}
             </div>
 
-            {/* Seller & Buyer */}
+            {/* Step 2: Line Items */}
             <div className="dc-form-section">
-              <div className="dc-form-section-title">
-                <span>Seller &amp; Buyer Parties</span>
-              </div>
-              <div className="dc-field-grid dc-field-grid-2">
-                <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-seller-name">Seller / Issuer Name</label>
-                  <input
-                    id="dc-seller-name"
-                    className="dc-input"
-                    value={doc.sellerName}
-                    onChange={(e) => updateField("sellerName", e.target.value)}
-                  />
-                </div>
-                <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-seller-vat">Seller VAT / Tax ID</label>
-                  <input
-                    id="dc-seller-vat"
-                    className="dc-input"
-                    value={doc.sellerVatId}
-                    onChange={(e) => updateField("sellerVatId", e.target.value)}
-                  />
-                </div>
-                <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-buyer-name">
-                    {doc.mode === "receipt-payslip" && doc.payslipMode === "payslip" ? "Employee Name" : "Buyer / Client Name"}
-                  </label>
-                  <input
-                    id="dc-buyer-name"
-                    className="dc-input"
-                    value={doc.buyerName}
-                    onChange={(e) => updateField("buyerName", e.target.value)}
-                  />
-                </div>
-                <div className="dc-field">
-                  <label className="dc-label" htmlFor="dc-buyer-vat">Buyer VAT / Tax ID</label>
-                  <input
-                    id="dc-buyer-vat"
-                    className="dc-input"
-                    value={doc.buyerVatId}
-                    onChange={(e) => updateField("buyerVatId", e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Line Items */}
-            <div className="dc-form-section">
-              <div className="dc-form-section-title">
-                <span>Line Items ({doc.items.length})</span>
-                <button type="button" className="dc-btn dc-btn-outline dc-btn-sm" onClick={addItem}>
+              <div className="dc-step-head">
+                <span className="dc-step-num">2</span>
+                <span>{isUs1099 ? `Box 1 Nonemployee Compensation Lines (${doc.items.length})` : `Line Items & Tax (${doc.items.length})`}</span>
+                <button type="button" className="dc-btn dc-btn-outline dc-btn-sm" style={{ marginLeft: "auto" }} onClick={addItem}>
                   <Plus size={15} />
                   <span>Add Line</span>
                 </button>
@@ -1386,16 +1488,179 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
               </div>
             )}
 
-            {/* Notes */}
-            <div className="dc-field">
-              <label className="dc-label" htmlFor="dc-notes">Payment Terms &amp; Legal Notes</label>
-              <textarea
-                id="dc-notes"
-                className="dc-textarea"
-                value={doc.notes}
-                onChange={(e) => updateField("notes", e.target.value)}
-              />
-            </div>
+            {/* Progressive Disclosure Drawer: Optional Header, Dates, Shipping & Legal Notes */}
+            <details className="dc-optional-drawer">
+              <summary>
+                <span>Optional · Invoice #, Dates, Profile &amp; Payment Notes</span>
+                <span className="dc-opt-meta">#{doc.invoiceNumber} · {doc.issueDate}</span>
+              </summary>
+              <div className="dc-opt-body">
+                {doc.mode === "eu-einvoice" && (
+                  <div className="dc-field-grid dc-field-grid-3" style={{ marginBottom: 10 }}>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-eu-profile">EU Standard Profile</label>
+                      <select
+                        id="dc-eu-profile"
+                        className="dc-select"
+                        value={doc.euProfile}
+                        onChange={(e) => updateField("euProfile", e.target.value as EuProfile)}
+                      >
+                        <option value="zugferd">ZUGFeRD 2.3 (PDF/A-3 + XML)</option>
+                        <option value="xrechnung">XRechnung 3.0 (KoSIT CII)</option>
+                        <option value="factur-x">Factur-X 1.07 (France EN 16931)</option>
+                      </select>
+                    </div>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-buyer-ref">Buyer Ref / Leitweg-ID (BT-10)</label>
+                      <input
+                        id="dc-buyer-ref"
+                        className="dc-input"
+                        value={doc.buyerReference}
+                        onChange={(e) => updateField("buyerReference", e.target.value)}
+                      />
+                    </div>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-doc-title">Document Title</label>
+                      <input
+                        id="dc-doc-title"
+                        className="dc-input"
+                        value={doc.docTitle}
+                        onChange={(e) => updateField("docTitle", e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {doc.mode === "commercial-export" && (
+                  <div className="dc-field-grid dc-field-grid-2" style={{ marginBottom: 10 }}>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-incoterm">Incoterm 2020</label>
+                      <select
+                        id="dc-incoterm"
+                        className="dc-select"
+                        value={doc.incoterm}
+                        onChange={(e) => updateField("incoterm", e.target.value as DocumentPayload["incoterm"])}
+                      >
+                        <option value="FOB">FOB (Free On Board)</option>
+                        <option value="CIF">CIF (Cost, Insurance &amp; Freight)</option>
+                        <option value="DDP">DDP (Delivered Duty Paid)</option>
+                        <option value="EXW">EXW (Ex Works)</option>
+                        <option value="DAP">DAP (Delivered At Place)</option>
+                      </select>
+                    </div>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-origin">Country of Origin</label>
+                      <input
+                        id="dc-origin"
+                        className="dc-input"
+                        value={doc.countryOfOrigin}
+                        onChange={(e) => updateField("countryOfOrigin", e.target.value)}
+                      />
+                    </div>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-pol">Port of Loading</label>
+                      <input
+                        id="dc-pol"
+                        className="dc-input"
+                        value={doc.portOfLoading}
+                        onChange={(e) => updateField("portOfLoading", e.target.value)}
+                      />
+                    </div>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-pod">Port of Discharge</label>
+                      <input
+                        id="dc-pod"
+                        className="dc-input"
+                        value={doc.portOfDischarge}
+                        onChange={(e) => updateField("portOfDischarge", e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {doc.mode === "receipt-payslip" && (
+                  <div className="dc-field-grid dc-field-grid-3" style={{ marginBottom: 10 }}>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-rp-mode">Document Type</label>
+                      <select
+                        id="dc-rp-mode"
+                        className="dc-select"
+                        value={doc.payslipMode}
+                        onChange={(e) => {
+                          const v = e.target.value as "receipt" | "payslip";
+                          updateField("payslipMode", v);
+                          updateField("docTitle", v === "payslip" ? "LOHNABRECHNUNG / PAYSLIP" : "OFFICIAL RECEIPT");
+                        }}
+                      >
+                        <option value="receipt">Official Receipt</option>
+                        <option value="payslip">Payslip (Lohnabrechnung / Salary)</option>
+                      </select>
+                    </div>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-emp-id">Employee / Account ID</label>
+                      <input
+                        id="dc-emp-id"
+                        className="dc-input"
+                        value={doc.employeeId}
+                        onChange={(e) => updateField("employeeId", e.target.value)}
+                      />
+                    </div>
+                    <div className="dc-field">
+                      <label className="dc-label" htmlFor="dc-pay-period">Pay / Rental Period</label>
+                      <input
+                        id="dc-pay-period"
+                        className="dc-input"
+                        value={doc.payPeriod}
+                        onChange={(e) => updateField("payPeriod", e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="dc-field-grid dc-field-grid-3" style={{ marginBottom: 10 }}>
+                  <div className="dc-field">
+                    <label className="dc-label" htmlFor="dc-inv-num">Document / Reference #</label>
+                    <input
+                      id="dc-inv-num"
+                      className="dc-input"
+                      value={doc.invoiceNumber}
+                      onChange={(e) => updateField("invoiceNumber", e.target.value)}
+                    />
+                  </div>
+                  <div className="dc-field">
+                    <label className="dc-label" htmlFor="dc-issue-date">Issue Date</label>
+                    <input
+                      id="dc-issue-date"
+                      type="date"
+                      className="dc-input"
+                      value={doc.issueDate}
+                      onChange={(e) => updateField("issueDate", e.target.value)}
+                    />
+                  </div>
+                  <div className="dc-field">
+                    <label className="dc-label" htmlFor="dc-due-date">Due Date</label>
+                    <input
+                      id="dc-due-date"
+                      type="date"
+                      className="dc-input"
+                      value={doc.dueDate}
+                      onChange={(e) => updateField("dueDate", e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="dc-field">
+                  <label className="dc-label" htmlFor="dc-notes">Payment Terms &amp; Legal Notes</label>
+                  <textarea
+                    id="dc-notes"
+                    className="dc-textarea"
+                    rows={2}
+                    value={doc.notes}
+                    onChange={(e) => updateField("notes", e.target.value)}
+                  />
+                </div>
+              </div>
+            </details>
           </div>
 
           {/* Right Column: Live Compliance Ledger View & Export Actions */}
@@ -1419,10 +1684,10 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                     {doc.sellerName} · {doc.sellerVatId}
                   </div>
                 </div>
-                <div style={{ textAlign: "right", fontSize: "0.82rem" }}>
+                <div style={{ textAlign: "right", fontSize: "0.82rem", whiteSpace: "nowrap", flexShrink: 0 }}>
                   <div><strong>{doc.invoiceNumber}</strong></div>
-                  <div style={{ color: "var(--dc-ink-muted)" }}>Issued: {doc.issueDate}</div>
-                  <div style={{ color: "var(--dc-ink-muted)" }}>Due: {doc.dueDate}</div>
+                  <div style={{ color: "var(--dc-ink-muted)" }}>{isDe ? "Datum:" : "Issued:"} {doc.issueDate}</div>
+                  <div style={{ color: "var(--dc-ink-muted)" }}>{isDe ? "Fällig:" : "Due:"} {doc.dueDate}</div>
                 </div>
               </div>
 
@@ -1514,8 +1779,125 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                 </div>
               </div>
 
+              {/* Live Synced Mandate Modules (Zero Duplicate Workbenches!) */}
+              {swissQr && (
+                <div className="dc-qr-box dc-qr-swiss">
+                  <div className="dc-qr-svg" dangerouslySetInnerHTML={{ __html: swissQr.svg }} />
+                  <div style={{ fontSize: "0.81rem", display: "grid", gap: 4 }}>
+                    <div style={{ fontWeight: 800, color: "#991b1b" }}>
+                      SIX ISO 20022 Swiss QR-Bill (Live Synced)
+                    </div>
+                    <div style={{ color: "var(--dc-ink-muted)", lineHeight: 1.45 }}>
+                      Scannable Swiss-Cross QR for <strong>{doc.currency} {totals.grossTotal.toFixed(2)}</strong> →{" "}
+                      <code>{doc.iban.slice(0, 14)}…</code>
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                      <button
+                        type="button"
+                        className="dc-mini-pill-btn"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleDedicatedAssetExport(
+                            "clean_swiss_qr_svg",
+                            "Clean SIX ISO 20022 Swiss QR Vector SVG",
+                            swissQr.svg,
+                            `swiss-qr-${safeSlugName}.svg`,
+                            "image/svg+xml"
+                          )
+                        }
+                      >
+                        <Download size={12} />
+                        <span>QR SVG (1 Credit)</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dc-mini-pill-btn"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(swissQr.payload);
+                          setCopiedCode(true);
+                          setTimeout(() => setCopiedCode(false), 1600);
+                        }}
+                      >
+                        <Copy size={12} />
+                        <span>{copiedCode ? "Copied SPC v0200!" : "Copy SPC v0200"}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {zatcaQr && (
+                <div className="dc-qr-box">
+                  <div className="dc-qr-svg" dangerouslySetInnerHTML={{ __html: zatcaQr.svg }} />
+                  <div style={{ fontSize: "0.81rem", display: "grid", gap: 4 }}>
+                    <div style={{ fontWeight: 800, color: "#065f46" }}>
+                      ZATCA Fatoora TLV Base64 QR (Tags 1–5)
+                    </div>
+                    <div style={{ color: "var(--dc-ink-muted)", lineHeight: 1.45 }}>
+                      Live binary TLV for <strong>SAR {totals.grossTotal.toFixed(2)}</strong> (VAT {totals.taxTotal.toFixed(2)})
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                      <button
+                        type="button"
+                        className="dc-mini-pill-btn"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleDedicatedAssetExport(
+                            "clean_zatca_qr_svg",
+                            "Clean Saudi ZATCA Fatoora QR SVG",
+                            zatcaQr.svg,
+                            `zatca-qr-${safeSlugName}.svg`,
+                            "image/svg+xml"
+                          )
+                        }
+                      >
+                        <Download size={12} />
+                        <span>QR SVG (1 Credit)</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dc-mini-pill-btn"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(zatcaQr.tlvBase64);
+                          setCopiedCode(true);
+                          setTimeout(() => setCopiedCode(false), 1600);
+                        }}
+                      >
+                        <Copy size={12} />
+                        <span>{copiedCode ? "TLV Copied!" : "Copy TLV Base64"}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {isUs1099 && (
+                <div className="dc-mandate-live-strip">
+                  <strong>
+                    {usNeeds1099
+                      ? `✓ ≥ $600 Threshold Met ($${totals.grossTotal.toFixed(2)}) — IRS Form 1099-NEC Filing Required`
+                      : `Below $600 IRS Filing Threshold ($${totals.grossTotal.toFixed(2)}) — Retain W-9 on File`}
+                  </strong>
+                  <span>Synced live from Box 1 line items · Includes Copy B Summary PDF &amp; IRS CSV</span>
+                </div>
+              )}
+
+              {isUaePint && (
+                <div className="dc-mandate-live-strip">
+                  <strong>UAE FTA PINT AE Peppol UBL 2.1 XML Ready (Synced Live)</strong>
+                  <span>Supplier TRN {uaeSellerTrn || "100482910300003"} · Gross AED {totals.grossTotal.toFixed(2)}</span>
+                </div>
+              )}
+
+              {isSgInvoiceNow && (
+                <div className="dc-mandate-live-strip">
+                  <strong>IRAS InvoiceNow PINT SG UBL 2.1 XML Ready (Synced Live)</strong>
+                  <span>Peppol ID: 0195:SGUEN{sgSellerUen} → 0195:SGUEN{sgBuyerUen}</span>
+                </div>
+              )}
+
               {/* Scannable EPC GiroCode SEPA QR */}
-              {giroCode && (
+              {giroCode && !swissQr && !zatcaQr && (
                 <div className="dc-qr-box">
                   <div
                     className="dc-qr-svg"
@@ -1533,67 +1915,131 @@ export function DocumentWorkbench({ initialPayload, templateSlug }: DocumentWork
                 </div>
               )}
 
-              {/* Export Buttons */}
-              <div className="dc-action-bar">
+              {/* Clean Conversion CTA Hierarchy: 1 Unmistakable Hero Primary CTA + Compact Secondary Row */}
+              <div className="dc-cta-stack">
                 <button
                   type="button"
-                  className="dc-btn dc-btn-primary"
+                  className="dc-btn dc-btn-primary dc-cta-hero"
                   disabled={busy}
                   onClick={() => handleCleanExport(false)}
                 >
-                  <Download size={16} />
-                  <span>Clean PDF/A-3 (1 Credit)</span>
+                  <Lock size={15} />
+                  <span>
+                    {isSwiss
+                      ? isDe
+                        ? "Sauberes A4 QR-Rechnung PDF (1 Credit)"
+                        : "Unlock Clean A4 QR-Bill PDF (1 Credit)"
+                      : isUs1099
+                      ? "Unlock Clean 1099-NEC PDF (1 Credit)"
+                      : isDe
+                      ? "Sauberes PDF/A-3 exportieren (1 Credit)"
+                      : "Unlock Clean PDF/A-3 (1 Credit)"}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  className="dc-btn dc-btn-teal"
-                  disabled={busy}
-                  onClick={() => handleCleanExport(true)}
-                >
-                  <Archive size={16} />
-                  <span>ZIP: PDF + XML (1 Credit)</span>
-                </button>
-                <button
-                  type="button"
-                  className="dc-btn dc-btn-outline"
-                  disabled={busy}
-                  onClick={handleDraftDownload}
-                >
-                  <Download size={16} />
-                  <span>Free Watermarked Draft</span>
-                </button>
-                <button
-                  type="button"
-                  className="dc-btn dc-btn-outline"
-                  disabled={busy}
-                  onClick={handleSaveToLibrary}
-                >
-                  <CloudUpload size={16} />
-                  <span>Archive Clean PDF (1 Credit)</span>
-                </button>
-              </div>
 
-              {doc.mode === "eu-einvoice" && (
-                <div className="dc-action-bar" style={{ marginTop: 8 }}>
+                <div className="dc-cta-secondary-row">
+                  {isUaePint ? (
+                    <button
+                      type="button"
+                      className="dc-btn dc-btn-teal"
+                      disabled={busy}
+                      onClick={() =>
+                        void handleDedicatedAssetExport(
+                          "clean_uae_pint_xml",
+                          "Clean UAE FTA PINT AE UBL 2.1 XML",
+                          pintAeXml,
+                          `uae-pint-ae-${safeSlugName}.xml`,
+                          "application/xml;charset=utf-8"
+                        )
+                      }
+                    >
+                      <FileCode2 size={15} />
+                      <span>PINT AE XML (1 Credit)</span>
+                    </button>
+                  ) : isSgInvoiceNow ? (
+                    <button
+                      type="button"
+                      className="dc-btn dc-btn-teal"
+                      disabled={busy}
+                      onClick={() =>
+                        void handleDedicatedAssetExport(
+                          "clean_sg_pint_xml",
+                          "Clean Singapore InvoiceNow PINT SG XML",
+                          pintSgXml,
+                          `sg-invoicenow-${safeSlugName}.xml`,
+                          "application/xml;charset=utf-8"
+                        )
+                      }
+                    >
+                      <FileCode2 size={15} />
+                      <span>PINT SG XML (1 Credit)</span>
+                    </button>
+                  ) : isUs1099 ? (
+                    <button
+                      type="button"
+                      className="dc-btn dc-btn-teal"
+                      disabled={busy}
+                      onClick={() => void handleDownload1099Csv()}
+                    >
+                      <Download size={15} />
+                      <span>IRS 1099 CSV (1 Credit)</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="dc-btn dc-btn-teal"
+                      disabled={busy}
+                      onClick={() => handleCleanExport(true)}
+                    >
+                      <Archive size={15} />
+                      <span>ZIP: PDF + XML (1 Credit)</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    className="dc-btn dc-btn-ghost dc-btn-sm"
-                    onClick={() => setShowXml((v) => !v)}
-                  >
-                    <FileCode2 size={15} />
-                    <span>{showXml ? "Hide EN 16931 CII XML" : "Inspect EN 16931 CII XML"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="dc-btn dc-btn-ghost dc-btn-sm"
+                    className="dc-btn dc-btn-outline"
                     disabled={busy}
-                    onClick={() => void handleDownloadXmlOnly()}
+                    onClick={handleDraftDownload}
                   >
                     <Download size={15} />
-                    <span>Download Raw XML (1 Credit)</span>
+                    <span>Free Draft PDF</span>
                   </button>
                 </div>
-              )}
+
+                <div className="dc-cta-quiet-row">
+                  <button
+                    type="button"
+                    className="dc-quiet-link"
+                    disabled={busy}
+                    onClick={handleSaveToLibrary}
+                  >
+                    <CloudUpload size={13} />
+                    <span>Archive to Cloud Library</span>
+                  </button>
+                  {doc.mode === "eu-einvoice" && (
+                    <>
+                      <button
+                        type="button"
+                        className="dc-quiet-link"
+                        onClick={() => setShowXml((v) => !v)}
+                      >
+                        <FileCode2 size={13} />
+                        <span>{showXml ? "Hide CII XML" : "Inspect XML"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dc-quiet-link"
+                        disabled={busy}
+                        onClick={() => void handleDownloadXmlOnly()}
+                      >
+                        <Download size={13} />
+                        <span>Raw XML (1 Credit)</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
 
               {status && (
                 <div className={`dc-status-banner dc-status-${status.kind}`}>

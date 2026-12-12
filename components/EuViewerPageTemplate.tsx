@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, CheckCircle2, ShieldCheck } from "lucide-react";
 import { EuInvoiceViewerWorkbench } from "@/components/EuInvoiceViewerWorkbench";
-import { GovMandateSpotlight } from "@/components/GovMandateSpotlight";
+import { SwissDeSingleWorkbench } from "@/components/SwissDeSingleWorkbench";
 import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credits";
 import { getDocTemplateBySlug, getMergedPayloadForTemplate } from "@/lib/doc-templates";
@@ -685,23 +685,21 @@ export function EuViewerPageTemplate({ page }: { page: EuViewerPageSpec }) {
         )}
       </section>
 
-      {/* First-Fold Real Interactive 100% Browser-Local EU & Nordic Viewer + Batch Aggregator */}
-      {/* Live German Swiss QR-Bill Generator when page promises "erstellen" */}
-      {page.id === "de-schweizer-qr-rechnung-erstellen" && (
-        <GovMandateSpotlight
-          slug="swiss-qr-bill-rechnung-iso-20022"
-          locale="de"
-          payload={getMergedPayloadForTemplate(getDocTemplateBySlug("swiss-qr-bill-rechnung-iso-20022"))}
+      {/* Single Unified Interactive Workbench (Zero Stacked Dual Workbenches) */}
+      {page.id === "de-schweizer-qr-rechnung-erstellen" ? (
+        <SwissDeSingleWorkbench
+          initialPayload={getMergedPayloadForTemplate(getDocTemplateBySlug("swiss-qr-bill-rechnung-iso-20022"))}
+          page={page}
+        />
+      ) : (
+        <EuInvoiceViewerWorkbench
+          locale={page.locale}
+          defaultFormat={page.defaultFormat}
+          defaultTab={page.defaultTab}
+          pageSlug={page.id}
+          labels={page.uiLabels}
         />
       )}
-
-      <EuInvoiceViewerWorkbench
-        locale={page.locale}
-        defaultFormat={page.defaultFormat}
-        defaultTab={page.defaultTab}
-        pageSlug={page.id}
-        labels={page.uiLabels}
-      />
 
       <SaasConversionShowcase />
 

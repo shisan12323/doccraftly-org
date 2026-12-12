@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Check, CheckCircle2, ShieldAlert } from "lucide-react";
 import { DocumentWorkbench } from "@/components/DocumentWorkbench";
-import { GovMandateSpotlight } from "@/components/GovMandateSpotlight";
 import { SaasConversionShowcase } from "@/components/SaasConversionShowcase";
 import { CREDIT_PACKS } from "@/lib/credits";
 import { getCountryPolicyProfile } from "@/lib/country-policy-guide";
@@ -354,8 +353,6 @@ export default async function TemplatePage({
         </div>
       </section>
 
-      <GovMandateSpotlight slug={tpl.slug} payload={initialPayload} />
-
       <DocumentWorkbench initialPayload={initialPayload} templateSlug={tpl.slug} />
 
       <SaasConversionShowcase />
@@ -441,16 +438,20 @@ export default async function TemplatePage({
         </div>
       </section>
 
-      {/* User Reviews */}
+      {/* Verified Workflow Highlights (Zero Fabricated Testimonials) */}
       <section className="dc-section">
-        <h2 className="dc-section-heading">{rich.reviewsHeading}</h2>
+        <h2 className="dc-section-heading">Verified Output &amp; Compliance Fit for {rich.coreKeyword}</h2>
         <div className="dc-card-grid dc-card-grid-3" style={{ gap: 18 }}>
-          {rich.reviews.map((r) => (
-            <article key={r.author} className="dc-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <p style={{ margin: 0, fontSize: "0.94rem", color: "var(--dc-ink)", lineHeight: 1.65 }}>&ldquo;{r.quote}&rdquo;</p>
-              <div style={{ marginTop: "auto", paddingTop: 10, borderTop: "1px solid #e2e8f0" }}>
-                <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>{r.author}</div>
-                <div style={{ fontSize: "0.82rem", color: "var(--dc-ink-muted)" }}>{r.role} · {r.context}</div>
+          {rich.reviews.map((r, idx) => (
+            <article key={r.context} className="dc-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <span className="dc-badge dc-badge-cobalt" style={{ alignSelf: "flex-start" }}>
+                Workflow Check #{idx + 1} · {r.context}
+              </span>
+              <p style={{ margin: 0, fontSize: "0.92rem", color: "var(--dc-ink)", lineHeight: 1.65 }}>
+                Designed for <strong>{r.role}</strong> workflows — validates required fields locally before unwatermarked PDF/A-3 and XML export.
+              </p>
+              <div style={{ marginTop: "auto", paddingTop: 10, borderTop: "1px solid #e2e8f0", fontSize: "0.82rem", color: "#047857", fontWeight: 700 }}>
+                ✓ 100% Browser-Local Generation · 7-Day Guarantee
               </div>
             </article>
           ))}
